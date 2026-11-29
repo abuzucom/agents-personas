@@ -179,22 +179,44 @@ def _write_atomically(destination: pathlib.Path, text: str) -> None:
         raise
 
 
+def planned_outputs(root: pathlib.Path, manifest: dict) -> list[tuple[str, str, pathlib.Path]]:
+    """Return each scope, tier, and destination in build order.
+
+    Scope `tests` with tier `full` and scope `tests-full` with tier
+    `standard` share one file name. A shared destination would keep one
+    bundle and fail every check, so the plan refuses it before any write.
+    """
+    planned: list[tuple[str, str, pathlib.Path]] = []
+    owners: dict[pathlib.Path, str] = {}
+    for scope in sorted(manifest):
+        for tier in sorted(manifest[scope]):
+            destination = output_path(root, scope, tier)
+            label = f"{scope} ({tier})"
+            if destination in owners:
+                name = destination.relative_to(root.resolve()).as_posix()
+                raise BundleError(
+                    f"{MANIFEST_FILENAME}: {owners[destination]} and {label} both write {name}. "
+                    "Rename one scope."
+                )
+            owners[destination] = label
+            planned.append((scope, tier, destination))
+    return planned
+
+
 def _process(root: pathlib.Path, manifest: dict, check: bool) -> tuple[list[str], int]:
     """Render every bundle. Return the stale bundle names and the write count."""
     cache: dict = {}
     stale: list[str] = []
     written = 0
-    for scope in sorted(manifest):
-        for tier in sorted(manifest[scope]):
-            text = render(root, scope, tier, manifest, cache)
-            destination = output_path(root, scope, tier)
-            if not check:
-                _write_atomically(destination, text)
-                written += 1
-                continue
-            current = destination.read_text(encoding="utf-8") if destination.is_file() else None
-            if current != text:
-                stale.append(destination.relative_to(root).as_posix())
+    for scope, tier, destination in planned_outputs(root, manifest):
+        text = render(root, scope, tier, manifest, cache)
+        if not check:
+            _write_atomically(destination, text)
+            written += 1
+            continue
+        current = destination.read_text(encoding="utf-8") if destination.is_file() else None
+        if current != text:
+            stale.append(destination.relative_to(root).as_posix())
     return stale, written
 
 
