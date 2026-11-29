@@ -1,6 +1,6 @@
 # Data sent to the model provider
 
-Freeman sends the provider two items per review:
+Each mode has its own input set. The `tests` pull request review sends the provider two items:
 
 - the fenced pull request content (the diff, the title, the body, and the file names)
 - the persona prompt `bundles/tests-full.md`

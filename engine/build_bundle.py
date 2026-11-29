@@ -49,7 +49,23 @@ def load_manifest(root: pathlib.Path) -> dict:
                 f"{MANIFEST_FILENAME}: scope '{scope}' declares unknown tier '{unknown[0]}'. "
                 f"Use one of {', '.join(TIERS)}."
             )
+        for tier, sources in tiers.items():
+            _check_sources(scope, tier, sources)
     return manifest
+
+
+def _check_sources(scope: str, tier: str, sources: object) -> None:
+    """Raise unless a tier maps to a non-empty list of non-empty path strings.
+
+    Every later stage iterates the list and reads each entry as a path. A
+    null or a scalar would escape as a TypeError, and an empty list would
+    write a bundle with a header alone.
+    """
+    valid = isinstance(sources, list) and bool(sources) and all(isinstance(item, str) and item for item in sources)
+    if not valid:
+        raise BundleError(
+            f"{MANIFEST_FILENAME}: scope '{scope}' tier '{tier}' must list one or more source paths as strings."
+        )
 
 
 def _sort_key(path: pathlib.Path) -> tuple:
