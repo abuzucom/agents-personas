@@ -195,8 +195,7 @@ def planned_outputs(root: pathlib.Path, manifest: dict) -> list[tuple[str, str, 
             if destination in owners:
                 name = destination.relative_to(root.resolve()).as_posix()
                 raise BundleError(
-                    f"{MANIFEST_FILENAME}: {owners[destination]} and {label} both write {name}. "
-                    "Rename one scope."
+                    f"{MANIFEST_FILENAME}: {owners[destination]} and {label} both write {name}. Rename one scope."
                 )
             owners[destination] = label
             planned.append((scope, tier, destination))
