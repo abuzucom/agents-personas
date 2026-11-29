@@ -8,6 +8,7 @@ one negative case across the tree.
 
 from __future__ import annotations
 
+import string
 import sys
 from pathlib import Path
 
@@ -30,7 +31,7 @@ REQUIRED_KEYS = (*LIST_KEYS, "expect_json")
 
 def class_of(check: str) -> str:
     """Return the class ID of a check ID, for example T1.1 for T1.1a."""
-    return check.rstrip("abcdefghijklmnopqrstuvwxyz")
+    return check.rstrip(string.ascii_lowercase)
 
 
 def _is_string_list(value: object) -> bool:
