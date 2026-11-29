@@ -112,6 +112,7 @@ generay, and havel run only under the matching scan label.
 | `reviewers/_template/` | The starting point for a new persona. |
 | `.github/workflows/` | The engine workflow, the persona wrappers, and this repository's callers. |
 | `examples/` | Caller files for an adopting repository. |
+| `prompts/` | Standalone review prompts. Each bullet in `vibe-check.md` pastes into a model as one prompt. |
 | `docs/` | The migration guide and the consolidation plan. |
 | `tests/` | Engine, persona, workflow, and policy tests. |
 | `scripts/`, `hooks/` | Repository policy checks and agent gates from `abuzucom/agents`. |

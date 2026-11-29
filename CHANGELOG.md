@@ -14,6 +14,13 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] (2026-11-29)
+
+### Added
+- Add `prompts/vibe-check.md`. It holds the vibe check review rules from
+  `abuzucom/vibe-check` at `58fadee`. The rules follow the repository prose
+  style.
+
 ## [1.0.0] (2026-11-26)
 
 ### Added
