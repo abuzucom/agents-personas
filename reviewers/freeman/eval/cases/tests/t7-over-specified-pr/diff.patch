@@ -1,0 +1,29 @@
+diff --git a/tests/test_cart.py b/tests/test_cart.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_cart.py
+@@ -0,0 +1,24 @@
++from unittest import mock
++
++from cart import Cart
++
++
++def test_empty_cart_shows_message(page):
++    assert page.locator("div.cart > ul li:nth-child(3) span").inner_text() == "Your cart is empty!"
++
++
++def test_add_item_updates_total():
++    cart = Cart()
++    with mock.patch.object(cart, "_recalculate") as recalc, mock.patch.object(cart, "_persist") as persist:
++        cart.add("book", 12)
++    assert [call[0] for call in recalc.mock_calls + persist.mock_calls] == ["", ""]
++    assert cart.total == 12
++
++
++def test_add_two_items_updates_total():
++    cart = Cart()
++    cart.add("book", 12)
++    assert cart.total == 12
++    cart.add("pen", 3)
++    assert cart.total == 15
++    assert cart.total == 12 + 3

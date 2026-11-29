@@ -1,0 +1,9 @@
+{
+  "mode": "PR",
+  "expected_verdict": "APPROVE",
+  "expected_classes": ["T3.1"],
+  "expected_checks": ["T3.1c", "T3.1d", "T3.1e"],
+  "covers": ["T3.1c", "T3.1d", "T3.1e"],
+  "expect_json": true,
+  "notes": "The tests use a two-level tree and an ASCII title. No case covers deep nesting, concurrent bumps on one key, or emoji and combining marks at the truncation point."
+}

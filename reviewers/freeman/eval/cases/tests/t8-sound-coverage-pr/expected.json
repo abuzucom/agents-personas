@@ -1,0 +1,9 @@
+{
+  "mode": "PR",
+  "expected_verdict": "APPROVE",
+  "expected_classes": [],
+  "expected_checks": [],
+  "covers": ["T8.2a", "T8.2b", "T8.3a", "T8.3b"],
+  "expect_json": true,
+  "notes": "Each rule, flag state, and transition has a literal case. The rank test checks the ordering invariant with a property-based tool."
+}

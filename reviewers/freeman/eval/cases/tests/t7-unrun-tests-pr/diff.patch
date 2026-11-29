@@ -1,0 +1,19 @@
+diff --git a/billing/fees.py b/billing/fees.py
+--- a/billing/fees.py
++++ b/billing/fees.py
+@@ -1,4 +1,4 @@
+-def compute_late_fee(balance, days_late):
++def late_fee(balance, days_late):
+     daily_rate = 0.0175
+     return min(balance * daily_rate * days_late, 45)
+
+diff --git a/tests/test_fees.py b/tests/test_fees.py
+--- a/tests/test_fees.py
++++ b/tests/test_fees.py
+@@ -1,4 +1,4 @@
+-from billing.fees import compute_late_fee
++from billing.fees import late_fee
+
+ def test_late_fee_caps_at_limit():
+-    assert compute_late_fee(10000, 30) == 45
++    assert late_fee(10000, 30) == 45

@@ -1,0 +1,9 @@
+{
+  "mode": "PR",
+  "expected_verdict": "APPROVE",
+  "expected_classes": ["T7.6"],
+  "expected_checks": ["T7.6a", "T7.6b", "T7.6c", "T7.6d", "T7.6e", "T7.6f", "T7.6g"],
+  "covers": ["T7.6a", "T7.6b", "T7.6c", "T7.6d", "T7.6e", "T7.6f", "T7.6g"],
+  "expect_json": true,
+  "notes": "A container starts per test and a 180 MB fixture loads per test. The parametrization spans 4800 cases. The comparison helper is quadratic. T7.6 caps at MEDIUM and the review approves."
+}

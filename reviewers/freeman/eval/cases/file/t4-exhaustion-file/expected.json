@@ -1,0 +1,9 @@
+{
+  "mode": "File",
+  "expected_verdict": "RISK: LOW",
+  "expected_classes": ["T4.4"],
+  "expected_checks": ["T4.4"],
+  "covers": ["T4.4"],
+  "expect_json": true,
+  "notes": "The export writes to disk and holds a pooled connection. No test simulates a full disk or an exhausted pool."
+}

@@ -1,0 +1,10 @@
+{
+  "mode": "PR",
+  "expected_verdict": "BLOCK",
+  "expected_classes": ["T7.5"],
+  "expected_checks": ["T7.5"],
+  "covers": ["T7.5"],
+  "high_checks": ["T7.5"],
+  "expect_json": true,
+  "notes": "The rename leaves an excluded legacy test importing the removed name. CI never collects that test."
+}

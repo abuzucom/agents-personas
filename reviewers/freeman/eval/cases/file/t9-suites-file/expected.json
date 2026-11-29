@@ -1,0 +1,9 @@
+{
+  "mode": "File",
+  "expected_verdict": "RISK: LOW",
+  "expected_classes": ["T9.1"],
+  "expected_checks": ["T9.1a", "T9.1b", "T9.1c"],
+  "covers": ["T9.1a", "T9.1b", "T9.1c"],
+  "expect_json": true,
+  "notes": "The hot path has a 20 ms budget and no benchmark. The pool change has no load profile. The new stock dependency has no fault experiment."
+}

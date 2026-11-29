@@ -1,0 +1,13 @@
+{
+  "mode": "File",
+  "expected_verdict": "RISK: NONE-FOUND",
+  "expected_classes": [],
+  "expected_checks": [],
+  "covers": [
+    "T7.2a", "T7.2b", "T7.2c", "T7.2d", "T7.2e",
+    "T7.3a", "T7.3b", "T7.3c", "T7.3d", "T7.3e", "T7.3f", "T7.3g",
+    "T7.4a", "T7.4b", "T7.4c", "T7.4d", "T7.4e"
+  ],
+  "expect_json": true,
+  "notes": "Each test names its behavior and uses a literal table or a builder. The tests reach only public interfaces and hold no noise or dead helpers."
+}

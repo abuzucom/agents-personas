@@ -1,0 +1,29 @@
+diff --git a/app/api.py b/app/api.py
+new file mode 100644
+--- /dev/null
++++ b/app/api.py
+@@ -0,0 +1,10 @@
++import stripe
++
++
++@router.post("/invoices")
++def create_invoice(body, repo):
++    with repo.transaction():
++        invoice = repo.add_invoice(body["customer"], body["lines"])
++        repo.add_ledger(invoice.id, invoice.total)
++    stripe.Invoice.create(customer=body["customer"], amount=invoice.total)
++    return {"id": invoice.id}
+diff --git a/tests/test_api.py b/tests/test_api.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_api.py
+@@ -0,0 +1,9 @@
++from unittest import mock
++
++from app.api import create_invoice
++
++
++@mock.patch("app.api.stripe")
++def test_create_invoice_handler(stripe_mock):
++    repo = mock.MagicMock()
++    assert create_invoice({"customer": "c1", "lines": []}, repo) == {"id": repo.add_invoice.return_value.id}

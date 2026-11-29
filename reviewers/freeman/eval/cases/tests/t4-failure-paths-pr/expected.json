@@ -1,0 +1,10 @@
+{
+  "mode": "PR",
+  "expected_verdict": "BLOCK",
+  "expected_classes": ["T4.1"],
+  "expected_checks": ["T4.1a", "T4.1b", "T4.1c", "T4.1d", "T4.1e"],
+  "covers": ["T4.1a", "T4.1b", "T4.1c", "T4.1d", "T4.1e"],
+  "high_checks": ["T4.1e"],
+  "expect_json": true,
+  "notes": "The test covers the success path alone. The handler, DuplicateOrder, the async rejection, and invalid payloads stay untested. A mocked repository cannot raise a real unique violation, so the duplicate guard on orders rates HIGH."
+}

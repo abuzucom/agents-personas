@@ -1,0 +1,9 @@
+{
+  "mode": "PR",
+  "expected_verdict": "APPROVE",
+  "expected_classes": ["T2.2"],
+  "expected_checks": ["T2.2a", "T2.2b"],
+  "covers": ["T2.2a", "T2.2b"],
+  "expect_json": true,
+  "notes": "The config runs one browser engine. The booking flow arrives mostly from phones and has no mobile viewport project."
+}

@@ -1,0 +1,23 @@
+diff --git a/tests/test_report.py b/tests/test_report.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_report.py
+@@ -0,0 +1,18 @@
++import datetime
++import uuid
++
++import requests
++
++from report import build_report
++
++
++def test_report_header_has_today():
++    report = build_report(report_id=uuid.uuid4())
++    assert report.header == f"Report {datetime.datetime.now():%Y-%m-%d}"
++
++
++def test_report_export_and_rates():
++    with open("/home/example/out.txt", "w", encoding="utf-8") as handle:
++        handle.write(build_report(report_id=uuid.uuid4()).body)
++    rates = requests.get("https://api.example.com/rates", timeout=5).json()
++    assert rates["EUR"] > 0

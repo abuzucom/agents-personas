@@ -1,0 +1,17 @@
+diff --git a/tests/test_bundle.py b/tests/test_bundle.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_bundle.py
+@@ -0,0 +1,12 @@
++from pathlib import Path
++
++from prompts.build import render_bundle
++
++ROOT = Path(__file__).resolve().parent.parent / "prompts"
++
++
++def test_bundle_matches_sources():
++    committed = (ROOT / "bundle.md").read_text(encoding="utf-8")
++    assert render_bundle(ROOT) == committed
++
++

@@ -1,0 +1,9 @@
+{
+  "mode": "Contract",
+  "expected_verdict": "CONTRACT: GAPS",
+  "expected_classes": ["T2.1"],
+  "expected_checks": ["T2.1b"],
+  "covers": ["T2.1b", "T2.1c"],
+  "expect_json": true,
+  "notes": "The login flow has a full E2E spec. The declared checkout flow has none."
+}

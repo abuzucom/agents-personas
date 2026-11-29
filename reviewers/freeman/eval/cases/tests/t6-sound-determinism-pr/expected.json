@@ -1,0 +1,9 @@
+{
+  "mode": "PR",
+  "expected_verdict": "APPROVE",
+  "expected_classes": [],
+  "expected_checks": [],
+  "covers": ["T6.1a", "T6.1b", "T6.1c", "T6.1d", "T6.1e", "T6.1f", "T6.2a", "T6.2b", "T6.3a", "T6.3b", "T6.3c"],
+  "expect_json": true,
+  "notes": "Every input stays controlled. The delay sits inside a fault injector and is not a synchronization wait."
+}

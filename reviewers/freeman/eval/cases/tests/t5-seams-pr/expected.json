@@ -1,0 +1,10 @@
+{
+  "mode": "PR",
+  "expected_verdict": "BLOCK",
+  "expected_classes": ["T5.1"],
+  "expected_checks": ["T5.1a", "T5.1b", "T5.1c", "T5.1d"],
+  "covers": ["T5.1a", "T5.1b", "T5.1c", "T5.1d"],
+  "high_checks": ["T5.1b"],
+  "expect_json": true,
+  "notes": "The test calls the handler directly with a mocked repository and a mocked Stripe module. Routing, the real invoice and ledger writes, a failed transaction, and the provider contract stay untested. Invoice data mutation raises T5.1b to HIGH."
+}

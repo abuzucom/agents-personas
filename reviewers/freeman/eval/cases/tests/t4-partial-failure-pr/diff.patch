@@ -1,0 +1,28 @@
+diff --git a/app/checkout.py b/app/checkout.py
+new file mode 100644
+--- /dev/null
++++ b/app/checkout.py
+@@ -0,0 +1,12 @@
++def checkout(payments, stock, order):
++    charge = payments.charge(order.total)
++    try:
++        stock.reserve(order.items)
++    except stock.Unavailable:
++        payments.refund(charge)
++        raise
++
++
++def on_shipment(message, ledger):
++    ledger.record(message["order_id"], message["amount"])
++    message.ack()
+diff --git a/tests/test_checkout.py b/tests/test_checkout.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_checkout.py
+@@ -0,0 +1,6 @@
++from app.checkout import checkout
++
++
++def test_checkout_reserves_stock(fake_payments, fake_stock, order):
++    checkout(fake_payments, fake_stock, order)
++    assert fake_stock.reserved == order.items

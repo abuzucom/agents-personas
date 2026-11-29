@@ -1,0 +1,9 @@
+{
+  "mode": "File",
+  "expected_verdict": "RISK: LOW",
+  "expected_classes": ["T7.4"],
+  "expected_checks": ["T7.4a", "T7.4b", "T7.4c", "T7.4d", "T7.4e"],
+  "covers": ["T7.4a", "T7.4b", "T7.4c", "T7.4d", "T7.4e"],
+  "expect_json": true,
+  "notes": "Warnings flood passing runs. One test restates a constant. A negative status code cannot occur. build_unused_client has no caller. A test-only reset hook sits on the production class."
+}

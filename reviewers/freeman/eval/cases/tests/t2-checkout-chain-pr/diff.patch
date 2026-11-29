@@ -1,0 +1,27 @@
+diff --git a/shop/checkout.py b/shop/checkout.py
+new file mode 100644
+--- /dev/null
++++ b/shop/checkout.py
+@@ -0,0 +1,9 @@
++def upgrade_subscription(account, plan):
++    charge = provider.charge(account.card, plan.price_cents)
++    account.plan = plan.code
++    return charge
++
++
++def on_payment_webhook(event):
++    queue.publish("invoice.paid", {"invoice": event["invoice_id"]})
++
+diff --git a/shop/wizard.py b/shop/wizard.py
+new file mode 100644
+--- /dev/null
++++ b/shop/wizard.py
+@@ -0,0 +1,3 @@
++STEPS = ("address", "shipping", "payment", "review")
+diff --git a/tests/test_checkout.py b/tests/test_checkout.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_checkout.py
+@@ -0,0 +1,3 @@
++def test_wizard_has_four_steps():
++    assert len(STEPS) == 4

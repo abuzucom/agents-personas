@@ -1,0 +1,27 @@
+diff --git a/tests/test_fees.py b/tests/test_fees.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_fees.py
+@@ -0,0 +1,22 @@
++import pytest
++
++from billing.fees import late_fee
++
++CASES = [
++    (10000, 0, 0),
++    (10000, 1, 175),
++    (10000, 10, 1750),
++    (10000, 30, 4500),
++]
++
++
++@pytest.mark.parametrize(("balance", "days", "want"), CASES)
++def test_late_fee_by_days(balance, days, want):
++    assert late_fee(balance, days) == want
++
++
++def test_late_fee_rejects_negative_days():
++    with pytest.raises(ValueError, match="days must be non-negative"):
++        late_fee(10000, -1)
++
++

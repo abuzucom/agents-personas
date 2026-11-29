@@ -1,0 +1,9 @@
+{
+  "mode": "PR",
+  "expected_verdict": "APPROVE",
+  "expected_classes": [],
+  "expected_checks": [],
+  "covers": ["T7.2b", "T7.3d"],
+  "expect_json": true,
+  "notes": "The literal 200 follows from the test name. The first test runs a few lines long. Neither flaw carries a consequence, and the review reports nothing."
+}

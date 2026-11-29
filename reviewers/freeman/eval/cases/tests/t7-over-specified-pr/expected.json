@@ -1,0 +1,9 @@
+{
+  "mode": "PR",
+  "expected_verdict": "APPROVE",
+  "expected_classes": ["T7.1"],
+  "expected_checks": ["T7.1a", "T7.1b", "T7.1c"],
+  "covers": ["T7.1a", "T7.1b", "T7.1c"],
+  "expect_json": true,
+  "notes": "The first test pins an nth-child path and exact wording. The second test pins the order of private calls. Three assertions repeat one total."
+}

@@ -1,0 +1,29 @@
+diff --git a/tests/conftest.py b/tests/conftest.py
+new file mode 100644
+--- /dev/null
++++ b/tests/conftest.py
+@@ -0,0 +1,24 @@
++import itertools
++import json
++
++import pytest
++from testcontainers.postgres import PostgresContainer
++
++
++@pytest.fixture
++def database():
++    with PostgresContainer("postgres:16") as container:
++        yield container.get_connection_url()
++
++
++@pytest.fixture
++def catalog():
++    with open("tests/data/full_catalog.json", encoding="utf-8") as handle:
++        return json.load(handle)
++
++
++def same_items(left, right):
++    return all(any(a == b for b in right) for a in left)
++
++
++CASES = list(itertools.product(range(40), range(40), ["A", "B", "C"]))

@@ -1,0 +1,9 @@
+{
+  "mode": "PR",
+  "expected_verdict": "BLOCK",
+  "expected_classes": ["T1.2"],
+  "expected_checks": ["T1.2"],
+  "covers": ["T1.2"],
+  "expect_json": true,
+  "notes": "Two tests have empty bodies and one calls expect with no matcher. The zero-day test returns before its assertion."
+}

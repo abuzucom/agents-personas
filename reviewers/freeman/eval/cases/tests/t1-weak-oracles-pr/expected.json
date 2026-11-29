@@ -1,0 +1,10 @@
+{
+  "mode": "PR",
+  "expected_verdict": "BLOCK",
+  "expected_classes": ["T1.1"],
+  "expected_checks": ["T1.1a", "T1.1e", "T1.1f"],
+  "covers": ["T1.1a", "T1.1e", "T1.1f"],
+  "high_checks": ["T1.1a"],
+  "expect_json": true,
+  "notes": "The capture test asserts a truthy result alone and the charge test checks length alone. One test asserts the order status before the capture call and the last test counts audit rows only."
+}

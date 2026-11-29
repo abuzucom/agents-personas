@@ -1,0 +1,9 @@
+{
+  "mode": "File",
+  "expected_verdict": "RISK: LOW",
+  "expected_classes": ["T7.2"],
+  "expected_checks": ["T7.2a", "T7.2b", "T7.2c", "T7.2d", "T7.2e"],
+  "covers": ["T7.2a", "T7.2b", "T7.2c", "T7.2d", "T7.2e"],
+  "expect_json": true,
+  "notes": "The names hide each behavior. The literal 17.4 has no derivation. test2 mixes three scenarios. test3 hand-rolls a comparison and builds the expectation in a loop. test4 parametrizes one row."
+}

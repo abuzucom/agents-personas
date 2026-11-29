@@ -1,0 +1,10 @@
+{
+  "mode": "PR",
+  "expected_verdict": "BLOCK",
+  "expected_classes": ["T1.4"],
+  "expected_checks": ["T1.4e", "T1.4f", "T1.4g", "T1.4h"],
+  "covers": ["T1.4e", "T1.4f", "T1.4g", "T1.4h"],
+  "high_checks": ["T1.4g"],
+  "expect_json": true,
+  "notes": "The lenient parser returns the same date as a broken strict parser. Heap pops restore order before the check, the pollution test checks only a fresh object, and the send spy accepts any recipient."
+}

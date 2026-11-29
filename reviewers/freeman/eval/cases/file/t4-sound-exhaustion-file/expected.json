@@ -1,0 +1,9 @@
+{
+  "mode": "File",
+  "expected_verdict": "RISK: NONE-FOUND",
+  "expected_classes": [],
+  "expected_checks": [],
+  "covers": ["T4.4"],
+  "expect_json": true,
+  "notes": "The tests simulate a full disk and an exhausted pool. Each test asserts the degraded result."
+}

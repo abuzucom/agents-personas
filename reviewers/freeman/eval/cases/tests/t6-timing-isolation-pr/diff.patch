@@ -1,0 +1,27 @@
+diff --git a/tests/test_jobs.py b/tests/test_jobs.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_jobs.py
+@@ -0,0 +1,24 @@
++import time
++
++import pytest
++
++from jobs import JobServer, submit_async
++
++SUBMITTED = []
++
++
++@pytest.mark.order(1)
++def test_submit_records_job():
++    server = JobServer(port=8080)
++    server.start()
++    SUBMITTED.append(server.submit("build"))
++    time.sleep(2)
++    assert server.status(SUBMITTED[0]) == "done"
++
++
++@pytest.mark.order(2)
++async def test_second_job_follows_first():
++    result = submit_async("deploy", after=SUBMITTED[0])
++    assert result.parent == SUBMITTED[0]

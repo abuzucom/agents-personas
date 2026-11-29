@@ -1,0 +1,10 @@
+{
+  "mode": "PR",
+  "expected_verdict": "BLOCK",
+  "expected_classes": ["T1.4"],
+  "expected_checks": ["T1.4a", "T1.4b", "T1.4c", "T1.4d"],
+  "covers": ["T1.4a", "T1.4b", "T1.4c", "T1.4d"],
+  "high_checks": ["T1.4a"],
+  "expect_json": true,
+  "notes": "The legacy name test always sends the real name and hides a fallback to legacy_name. The bio fixture starts empty, the backend returns the cached price, and the frozen settings guard satisfies the assertion before set_flag runs."
+}

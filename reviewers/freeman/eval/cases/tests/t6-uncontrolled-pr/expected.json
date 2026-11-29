@@ -1,0 +1,10 @@
+{
+  "mode": "PR",
+  "expected_verdict": "BLOCK",
+  "expected_classes": ["T6.1"],
+  "expected_checks": ["T6.1a", "T6.1b", "T6.1c", "T6.1d"],
+  "covers": ["T6.1a", "T6.1b", "T6.1c", "T6.1d"],
+  "high_checks": ["T6.1d"],
+  "expect_json": true,
+  "notes": "The header test reads the live clock and an unseeded UUID. The export test writes an absolute path and calls a live API in the default suite."
+}

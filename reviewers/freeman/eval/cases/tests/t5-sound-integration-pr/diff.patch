@@ -1,0 +1,35 @@
+diff --git a/tests/integration/test_invoices.py b/tests/integration/test_invoices.py
+new file mode 100644
+--- /dev/null
++++ b/tests/integration/test_invoices.py
+@@ -0,0 +1,30 @@
++import json
++from unittest import mock
++
++import pytest
++
++pytestmark = pytest.mark.integration
++
++
++def test_invoice_route_and_rollback(client, pg, failing_ledger):
++    assert client.post("/invoices", json={"customer": "c1", "lines": [["A1", 2]]}).status_code == 201
++    assert pg.scalar("select count(*) from invoices join ledger using (invoice_id)") == 1
++    assert client.post("/invoices", json={"customer": "c2", "lines": []}, headers={"Accept": "text/csv"}).status_code == 406
++    with failing_ledger():
++        assert client.post("/invoices", json={"customer": "c3", "lines": [["A1", 1]]}).status_code == 500
++    assert pg.scalar("select count(*) from invoices where customer = 'c3'") == 0
++
++
++@pytest.mark.vcr("stripe_invoice_create.yaml")
++def test_stripe_contract(client):
++    assert client.post("/invoices", json={"customer": "c4", "lines": [["A1", 1]]}).json()["provider_id"]
++
++
++def test_signed_webhook_and_broker(client, signed_payload, memory_broker, ledger):
++    body, headers = signed_payload("fixtures/invoice_paid_synthetic.json")
++    assert client.post("/webhooks/stripe", content=body, headers=headers).status_code == 200
++    memory_broker.publish("invoice.paid", json.dumps({"invoice": "x", "amount": 5}))
++    memory_broker.drain()
++    assert ledger.total == 5
++    assert client.get("/boom").json() == {"error": "boom", "status": 500}
++    assert mock.create_autospec(memory_broker.client, instance=True)

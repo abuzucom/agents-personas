@@ -1,0 +1,18 @@
+diff --git a/tests/test_checkout.py b/tests/test_checkout.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_checkout.py
+@@ -0,0 +1,13 @@
++from unittest import mock
++
++from checkout import Checkout
++
++
++def test_double_submit_charges_card_exactly_once():
++    gateway = mock.Mock()
++    gateway.charge.return_value = {"id": "ch-1"}
++    checkout = Checkout(gateway=gateway)
++    checkout.pay(order_id="o-1", amount=40)
++    order = checkout.pay(order_id="o-1", amount=40)
++    assert order.charge_id == "ch-1"
++    gateway.charge.assert_called_once_with(amount=40, idempotency_key="o-1")

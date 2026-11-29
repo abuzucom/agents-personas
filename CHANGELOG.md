@@ -14,12 +14,27 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.1] (2026-11-29)
+## [1.1.0] (2026-11-29)
 
 ### Added
 - Add `prompts/vibe-check.md`. It holds the vibe check review rules from
   `abuzucom/vibe-check` at `58fadee`. The rules follow the repository prose
   style.
+- Add the Freeman test review persona under `reviewers/freeman/`. The
+  `AUDIT.md` hub and nine family files under `docs/checks/` define 25
+  classes and 98 checks. Every mode loads `bundles/tests-full.md`.
+- Add `engine/build_bundle.py`. It builds a persona bundle from
+  `bundles.json` and names the persona in the header. `--check` compares
+  without writing.
+- Add `reviewers/freeman/scripts/check_audit_policy.py`. It checks the hub
+  size cap, sections, tokens, class tiers, detail pointers, encoding, width,
+  and prose dashes.
+- Add the Freeman eval cases and `reviewers/freeman/eval/extra_checks.py`.
+  Every check has a positive case and a negative case.
+- Add `docs/plans/freeman.md`. It records the Freeman design decisions.
+- Add builder and Freeman checker forms to
+  `hooks/workflow-scripts.local.txt`. The bundle write form routes to
+  consent.
 
 ## [1.0.0] (2026-11-26)
 

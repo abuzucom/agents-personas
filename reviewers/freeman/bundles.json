@@ -1,0 +1,5 @@
+{
+  "tests": {
+    "full": ["AUDIT.md", "docs/checks/*.md"]
+  }
+}

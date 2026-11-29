@@ -1,0 +1,31 @@
+diff --git a/tests/test_report.py b/tests/test_report.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_report.py
+@@ -0,0 +1,28 @@
++import random
++
++import pytest
++from freezegun import freeze_time
++
++from report import FaultInjector, JobServer, build_report, fetch_rates, unique_tags
++
++
++@freeze_time("2026-03-01")
++def test_report_header_names_frozen_day(tmp_path, monkeypatch):
++    monkeypatch.setenv("REPORT_REGION", "eu")
++    report = build_report(rng=random.Random(7), out_dir=tmp_path)
++    assert report.header == "Report 2026-03-01 eu"
++    assert sorted(unique_tags(["b", "a", "b"])) == ["a", "b"]
++
++
++@pytest.mark.vcr("rates.yaml")
++def test_rates_come_from_cassette():
++    assert fetch_rates()["EUR"] == 0.92
++
++
++async def test_job_finishes_after_injected_delay(job_server_reset):
++    server = JobServer(port=0, faults=FaultInjector(delay_seconds=0.1))
++    job = await server.submit("build")
++    await server.wait_for(job, timeout=5)
++    assert server.status(job) == "done"

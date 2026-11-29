@@ -1,0 +1,9 @@
+{
+  "mode": "PR",
+  "expected_verdict": "APPROVE",
+  "expected_classes": ["T6.1"],
+  "expected_checks": ["T6.1e", "T6.1f"],
+  "covers": ["T6.1e", "T6.1f"],
+  "expect_json": true,
+  "notes": "The test branches on the CI variable and falls back to SQLite when DATABASE_URL stays unset. The local branch asserts the order of a set."
+}

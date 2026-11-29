@@ -1,0 +1,9 @@
+{
+  "mode": "Piece",
+  "expected_verdict": "RISK (partial): MEDIUM",
+  "expected_classes": ["T3.1"],
+  "expected_checks": ["T3.1b"],
+  "covers": ["T3.1a", "T3.1b"],
+  "expect_json": true,
+  "notes": "The test covers the empty list. The test still misses the last window and a start past the end."
+}

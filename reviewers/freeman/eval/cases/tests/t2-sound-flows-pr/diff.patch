@@ -1,0 +1,26 @@
+diff --git a/playwright.config.ts b/playwright.config.ts
+new file mode 100644
+--- /dev/null
++++ b/playwright.config.ts
+@@ -0,0 +1,12 @@
++export default defineConfig({
++  testDir: "e2e",
++  projects: [
++    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
++    { name: "firefox", use: { ...devices["Desktop Firefox"] } },
++    { name: "webkit", use: { ...devices["Desktop Safari"] } },
++    { name: "mobile", use: { ...devices["Pixel 7"] } },
++  ],
++});
+diff --git a/e2e/checkout.spec.ts b/e2e/checkout.spec.ts
+new file mode 100644
+--- /dev/null
++++ b/e2e/checkout.spec.ts
+@@ -0,0 +1,8 @@
++test("buyer pays with the sandbox card", async ({ page }) => {
++  await page.goto("/cart");
++  await page.getByLabel("Card number").fill("4242424242424242");
++  await page.getByRole("button", { name: "Pay" }).click();
++  await expect(page.getByRole("heading", { name: "Order confirmed" })).toBeVisible();
++  expect(await sandbox.lastCharge()).toMatchObject({ amount: 1999, status: "succeeded" });
++});

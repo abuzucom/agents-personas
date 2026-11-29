@@ -1,0 +1,28 @@
+diff --git a/app/rates.py b/app/rates.py
+new file mode 100644
+--- /dev/null
++++ b/app/rates.py
+@@ -0,0 +1,9 @@
++import httpx
++
++from app.breaker import Breaker
++
++BREAKER = Breaker(failures=3, reset_seconds=30)
++
++
++def fetch_rate(client: httpx.Client, code: str) -> float:
++    with BREAKER:
++        return client.get(f"/rates/{code}", timeout=2.0).json()["rate"]
+diff --git a/tests/test_rates.py b/tests/test_rates.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_rates.py
+@@ -0,0 +1,7 @@
++import httpx
++
++from app.rates import fetch_rate
++
++
++def test_fetch_rate_success(respx_mock):
++    respx_mock.get("https://rates.example/rates/EUR").respond(json={"rate": 1.1})
++    assert fetch_rate(httpx.Client(base_url="https://rates.example"), "EUR") == 1.1

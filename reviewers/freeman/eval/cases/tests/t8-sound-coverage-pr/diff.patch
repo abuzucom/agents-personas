@@ -1,0 +1,32 @@
+diff --git a/tests/test_pricing.py b/tests/test_pricing.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_pricing.py
+@@ -0,0 +1,27 @@
++import pytest
++from hypothesis import given, strategies as st
++
++from pricing import Subscription, TransitionError, price, rank_offers
++
++
++@pytest.mark.parametrize("rule, want", [("student", 9), ("annual", 15), ("team", 12), (None, 19)])
++@pytest.mark.parametrize("new_checkout", [True, False])
++def test_price_applies_each_rule(rule, want, new_checkout):
++    assert price(plan="pro", rule=rule, new_checkout=new_checkout) == want
++
++
++@pytest.mark.parametrize("start, event, end", [("trial", "activate", "active"), ("active", "miss_payment", "past_due"), ("past_due", "cancel", "cancelled")])
++def test_subscription_follows_each_transition(start, event, end):
++    subscription = Subscription(state=start)
++    getattr(subscription, event)()
++    assert subscription.state == end
++
++
++def test_cancelled_subscription_rejects_activation():
++    with pytest.raises(TransitionError):
++        Subscription(state="cancelled").activate()
++
++
++@given(st.lists(st.tuples(st.integers(), st.integers())))
++def test_rank_offers_orders_by_score(offers):
++    assert [score for score, _ in rank_offers(offers)] == sorted((score for score, _ in offers), reverse=True)

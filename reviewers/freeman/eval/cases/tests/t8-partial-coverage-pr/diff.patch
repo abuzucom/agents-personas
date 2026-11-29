@@ -1,0 +1,25 @@
+diff --git a/tests/test_pricing.py b/tests/test_pricing.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_pricing.py
+@@ -0,0 +1,20 @@
++from pricing import Subscription, price, rank_offers
++
++
++def test_price_applies_student_rule():
++    assert price(plan="pro", student=True) == 9
++
++
++def test_subscription_activates():
++    subscription = Subscription(state="trial")
++    subscription.activate()
++    assert subscription.state == "active"
++
++
++def test_new_checkout_flag_shows_summary(flags):
++    flags.enable("new_checkout")
++    assert price(plan="pro") == 19
++
++
++def test_rank_offers_returns_offers():
++    assert len(rank_offers(["a", "b", "c"])) == 3
