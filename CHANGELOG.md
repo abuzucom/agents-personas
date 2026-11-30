@@ -14,6 +14,15 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] (2026-11-30)
+
+### Added
+- Pin the Freeman caller and wrapper digests in
+  `.compliance-tree-exemptions.json`. The immutable-compliance scan reads
+  the manifest from the base branch only. The entry matches the
+  `freeman-tests-review-pr.yml` caller and the `freeman-tests-review.yml`
+  wrapper in abuzucom/agents-personas#49.
+
 ## [1.1.0] (2026-11-29)
 
 ### Added
