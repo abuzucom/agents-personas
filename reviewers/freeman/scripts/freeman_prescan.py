@@ -24,6 +24,8 @@ from pathlib import Path, PurePosixPath
 MAX_FILE_BYTES = 1024 * 1024
 # The index walk stops after this many test files.
 MAX_INDEXED_TESTS = 2000
+# A source tree under this top directory imports without the directory name.
+SOURCE_LAYOUT_ROOT = "src"
 LAYERS = ("unit", "integration", "e2e")
 HUNK_HEADER = re.compile(r"^@@ -\d+(?:,\d+)? \+(?P<start>\d+)(?:,\d+)? @@")
 TEST_SEGMENTS = frozenset({"tests", "__tests__"})
@@ -359,10 +361,23 @@ def _imported_python_names(text: str) -> set[str]:
     return names
 
 
-def _imports_python_module(text: str, module: str) -> bool:
-    """Return True when an import statement binds the dotted module or a name inside it."""
-    prefix = f"{module}."
-    return any(name == module or name.startswith(prefix) for name in _imported_python_names(text))
+def _imports_python_module(text: str, modules: tuple[str, ...]) -> bool:
+    """Return True when an import statement binds one of the dotted modules or a name inside it."""
+    names = _imported_python_names(text)
+    return any(name == module or name.startswith(f"{module}.") for module in modules for name in names)
+
+
+def _python_module_names(path: str) -> tuple[str, ...]:
+    """Return the dotted import names of one source path.
+
+    A `src/` layout imports the package without the `src` segment. Both names
+    count.
+    """
+    module = path[: -len(".py")].replace("/", ".")
+    root = f"{SOURCE_LAYOUT_ROOT}."
+    if module.startswith(root):
+        return (module, module[len(root) :])
+    return (module,)
 
 
 def _names_symbol(text: str, symbol: str) -> bool:
@@ -387,13 +402,13 @@ def index_source_file(path: str, text: str, tests: dict[str, str]) -> list[dict]
         return [{"file": path, "symbol": None, "tests": reached}]
     if not path.endswith(".py"):
         return []
-    module = path[: -len(".py")].replace("/", ".")
+    modules = _python_module_names(path)
     symbols = [
         node.name
         for node in ast.parse(text).body
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
     ]
-    importers = {test for test, body in tests.items() if _imports_python_module(body, module)}
+    importers = {test for test, body in tests.items() if _imports_python_module(body, modules)}
     return [
         {
             "file": path,

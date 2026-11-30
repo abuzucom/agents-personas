@@ -23,7 +23,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   T6.2a, and T7.5. The model confirms or dismisses each candidate. The
   prescan refuses a symlink or a path outside the head tree. A test index
   item lists a test only when the test imports the module and names the
-  symbol.
+  symbol. A `src/` layout source matches its import name.
 - Add `reviewers/freeman/scripts/freeman_reply.py`. The `validate_reply`
   hook checks check IDs, severity caps, the advisory gate, and the
   consequence field of each finding.

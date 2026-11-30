@@ -46,6 +46,14 @@ class SymbolAttributionTest(unittest.TestCase):
         }
         self.assertEqual(_index(tests), {"late_fee": [], "fee_total": []})
 
+    def test_attribution_accepts_source_layout(self):
+        tests = {
+            "tests/test_fees.py": "from billing.fees import late_fee\n\ndef test_fee():\n    assert late_fee(1) == 2\n"
+        }
+        items = prescan.index_source_file("src/billing/fees.py", SOURCE_TEXT, tests)
+        index = {item["symbol"]: item["tests"] for item in items}
+        self.assertEqual(index, {"late_fee": ["tests/test_fees.py"], "fee_total": []})
+
     def test_attribution_requires_module_import(self):
         tests = {"tests/test_other.py": "def test_other():\n    assert late_fee(1) == 2\n"}
         self.assertEqual(_index(tests), {"late_fee": [], "fee_total": []})
