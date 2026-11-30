@@ -146,9 +146,15 @@ def classify_layer(path: str, text: str, layout: list[tuple[str, str]]) -> tuple
 def read_head_file(head_dir: Path, path: str) -> tuple[str | None, bool]:
     """Return a head file text and whether the file belongs on the unreviewed list.
 
-    A deleted file returns no text and stays off the list.
+    A deleted file returns no text and stays off the list. The engine
+    extraction writes no symlinks. A symlink or a path that resolves outside
+    the head tree still returns no text and joins the list. No host file
+    then reaches the model.
     """
+    root = Path(head_dir).resolve()
     target = Path(head_dir) / path
+    if target.is_symlink() or not target.resolve().is_relative_to(root):
+        return None, True
     if not target.is_file():
         return None, False
     if target.stat().st_size > MAX_FILE_BYTES:
