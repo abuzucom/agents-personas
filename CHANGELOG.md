@@ -21,7 +21,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `case_context` hook adds `prescan`, `test_layers`, and `test_index`
   items to `REVIEW_TARGET`. Six scanners cover T1.2, T1.1a, T6.1a, T6.1b,
   T6.2a, and T7.5. The model confirms or dismisses each candidate. The
-  prescan refuses a symlink or a path outside the head tree.
+  prescan refuses a symlink or a path outside the head tree. A test index
+  item lists a test only when the test imports the module and names the
+  symbol.
 - Add `reviewers/freeman/scripts/freeman_reply.py`. The `validate_reply`
   hook checks check IDs, severity caps, the advisory gate, and the
   consequence field of each finding.

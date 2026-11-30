@@ -334,9 +334,40 @@ def collect_test_files(head_dir: Path, layout: list[tuple[str, str]]) -> list[st
     return _walk_test_files(head_dir, layout)[:MAX_INDEXED_TESTS]
 
 
+def _imported_python_names(text: str) -> set[str]:
+    """Return the dotted names that the import statements of one test file bind.
+
+    `from billing import fees` yields `billing.fees`. A file that does not
+    parse yields the dotted operands of its import lines.
+    """
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return {
+            token.strip(",")
+            for line in text.splitlines()
+            if line.lstrip().startswith(("import ", "from "))
+            for token in line.split()[1:]
+        }
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            names.add(node.module)
+            names.update(f"{node.module}.{alias.name}" for alias in node.names)
+    return names
+
+
 def _imports_python_module(text: str, module: str) -> bool:
-    """Return True when an import line names the dotted module."""
-    return any(line.lstrip().startswith(("import ", "from ")) and module in line for line in text.splitlines())
+    """Return True when an import statement binds the dotted module or a name inside it."""
+    prefix = f"{module}."
+    return any(name == module or name.startswith(prefix) for name in _imported_python_names(text))
+
+
+def _names_symbol(text: str, symbol: str) -> bool:
+    """Return True when the text holds the symbol as a whole identifier."""
+    return re.search(rf"(?<![\w]){re.escape(symbol)}(?![\w])", text) is not None
 
 
 def _imports_js_module(text: str, stem: str) -> bool:
@@ -367,7 +398,8 @@ def index_source_file(path: str, text: str, tests: dict[str, str]) -> list[dict]
         {
             "file": path,
             "symbol": symbol,
-            "tests": [test for test, body in tests.items() if test in importers or symbol in body],
+            # A module import alone covers no symbol. The test must also name it.
+            "tests": [test for test, body in tests.items() if test in importers and _names_symbol(body, symbol)],
         }
         for symbol in symbols
     ]

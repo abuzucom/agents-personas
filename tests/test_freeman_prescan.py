@@ -287,7 +287,7 @@ class TestIndexTest(TreeCase):
         source = "def late_fee(days):\n    return days * 2\n\nclass Ledger:\n    pass\n"
         context, _ = self.run_added({"billing/fees.py": source})
         index = {item["symbol"]: item["tests"] for item in context["test_index"]}
-        self.assertEqual(index, {"late_fee": ["tests/test_fees.py"], "Ledger": ["tests/test_fees.py"]})
+        self.assertEqual(index, {"late_fee": ["tests/test_fees.py"], "Ledger": []})
 
     def test_untested_symbol_lists_none(self):
         context, _ = self.run_added({"billing/tax.py": "def vat(amount):\n    return amount\n"})
