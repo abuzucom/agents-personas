@@ -189,9 +189,9 @@ def _assertion_strengths(function: ast.AST) -> list[bool]:
     return strengths
 
 
-def _touches_added(node: ast.AST, added: set[int]) -> bool:
+def _touches_added(node: ast.FunctionDef | ast.AsyncFunctionDef, added: set[int]) -> bool:
     """Return True when the diff adds any line inside the node."""
-    end = getattr(node, "end_lineno", None) or node.lineno
+    end = node.end_lineno or node.lineno
     return any(number in added for number in range(node.lineno, end + 1))
 
 
