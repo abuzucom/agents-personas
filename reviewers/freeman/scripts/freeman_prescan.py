@@ -36,6 +36,9 @@ YAML_SUFFIXES = (".yml", ".yaml")
 LAYER_SEGMENTS = (("e2e", "e2e"), ("integration", "integration"), ("contract", "integration"), ("unit", "unit"))
 E2E_IMPORTS = ("@playwright/test", "from playwright", "cypress")
 WEAK_JS_MATCHERS = (".toBeTruthy(", ".toBeDefined(", ".not.toBeNull(")
+# A JS or TS test block opens with it( or test(, optionally with .only.
+JS_TEST_BLOCK = re.compile(r"\s*(?:it|test)(?:\.only)?\s*\(")
+JS_ASSERTION_TOKENS = ("expect(", "assert")
 WEAK_ASSERT_CALLS = frozenset({"assertTrue", "assertIsNotNone"})
 STRONG_HELPER_CALLS = frozenset({"raises", "fail"})
 CLOCK_TOKENS = ("datetime.now(", "datetime.utcnow(", "time.time(", "Date.now(", "new Date(")
@@ -240,6 +243,42 @@ def scan_javascript_tests(lines: list[str], added: set[int]) -> list[tuple[int, 
             strong = True
     if not strong:
         found += [(number, "T1.1a", "The file asserts only truthy, defined, or not-null values.") for number in weak]
+    return found + _scan_empty_js_blocks(lines, added)
+
+
+def _js_block_end(lines: list[str], start: int) -> int:
+    """Return the 1-based last line of the brace block that opens on the start line.
+
+    The count also includes braces inside strings. The output stays a
+    candidate for the model. An unclosed block ends at the last line of the
+    file.
+    """
+    depth = 0
+    opened = False
+    for number in range(start, len(lines) + 1):
+        for character in lines[number - 1]:
+            if character == "{":
+                depth += 1
+                opened = True
+            elif character == "}":
+                depth -= 1
+        if opened and depth <= 0:
+            return number
+    return len(lines)
+
+
+def _scan_empty_js_blocks(lines: list[str], added: set[int]) -> list[tuple[int, str, str]]:
+    """Return T1.2 candidates for added JS and TS test blocks with no assertion call."""
+    found = []
+    for start, line in enumerate(lines, 1):
+        if not JS_TEST_BLOCK.match(line):
+            continue
+        end = _js_block_end(lines, start)
+        if not any(number in added for number in range(start, end + 1)):
+            continue
+        body = "\n".join(lines[start - 1 : end])
+        if not any(token in body for token in JS_ASSERTION_TOKENS):
+            found.append((start, "T1.2", "The test block calls no expect() or assert, so it cannot fail."))
     return found
 
 
@@ -318,22 +357,30 @@ def scan_test_file(path: str, text: str, added: set[int]) -> list[tuple[int, str
     return found
 
 
-def _walk_test_files(head_dir: Path, layout: list[tuple[str, str]]) -> list[str]:
-    """Return every Python and JS test path under the head tree in walk order."""
+def _walk_test_files(head_dir: Path, layout: list[tuple[str, str]], limit: int) -> tuple[list[str], int]:
+    """Return the first limit Python and JS test paths in walk order and the total count.
+
+    Paths past the limit are counted, not kept. The count marks the index
+    incomplete.
+    """
     found: list[str] = []
+    total = 0
     root = Path(head_dir)
     for directory, subdirectories, names in os.walk(root):
         subdirectories[:] = sorted(name for name in subdirectories if name != ".git")
         for name in sorted(names):
             path = (Path(directory) / name).relative_to(root).as_posix()
-            if path.endswith((".py", *JS_SUFFIXES)) and is_test_path(path, layout):
+            if not (path.endswith((".py", *JS_SUFFIXES)) and is_test_path(path, layout)):
+                continue
+            total += 1
+            if len(found) < limit:
                 found.append(path)
-    return found
+    return found, total
 
 
 def collect_test_files(head_dir: Path, layout: list[tuple[str, str]]) -> list[str]:
     """Return up to MAX_INDEXED_TESTS Python and JS test paths under the head tree."""
-    return _walk_test_files(head_dir, layout)[:MAX_INDEXED_TESTS]
+    return _walk_test_files(head_dir, layout, MAX_INDEXED_TESTS)[0]
 
 
 def _imported_python_names(text: str) -> set[str]:
@@ -440,10 +487,9 @@ def index_sources(head_dir: Path, sources: dict[str, str], layout: list[tuple[st
     """
     if not sources:
         return []
-    every_test = _walk_test_files(head_dir, layout)
-    indexed = every_test[:MAX_INDEXED_TESTS]
+    indexed, total = _walk_test_files(head_dir, layout, MAX_INDEXED_TESTS)
     tests = _read_tests(head_dir, indexed)
-    skipped = len(every_test) - len(tests)
+    skipped = total - len(tests)
     items = [item for path, text in sources.items() for item in index_source_file(path, text, tests)]
     if skipped:
         for item in items:
