@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.2.0] (2026-11-30)
+## [1.2.1] (2026-11-30)
 
 ### Added
 - Add `reviewers/freeman/review_hooks.py` and the Freeman prescan. The
@@ -45,6 +45,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   the manifest from the base branch only. The entry matches the
   `freeman-tests-review-pr.yml` caller and the `freeman-tests-review.yml`
   wrapper in abuzucom/agents-personas#49.
+
+### Fixed
+- Rate euler C3 HIGH when an untested path computes prices, billing
+  amounts, or entitlements. Such logic previously rated below HIGH and never
+  gave BLOCK. Add the `untested-pricing-pr` euler eval case.
 
 ## [1.1.0] (2026-11-29)
 
