@@ -14,7 +14,12 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.1.1] (2026-11-30)
+## [1.1.2] (2026-11-30)
+
+### Fixed
+- Rate euler C3 HIGH when an untested path computes prices, billing
+  amounts, or entitlements. Such logic previously rated below HIGH and never
+  gave BLOCK. Add the `untested-pricing-pr` euler eval case.
 
 ### Added
 - Pin the Freeman caller and wrapper digests in

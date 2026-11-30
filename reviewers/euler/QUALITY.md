@@ -224,6 +224,7 @@ Check every class against the review unit. An absent pattern is neither a findin
 ### C3 Untested changes (Graded +script)
 - Flag new behavior or branches without an added or changed test.
 - Rate HIGH when the untested path mutates data or handles errors.
+- Rate HIGH when the untested path computes prices, billing amounts, or entitlements.
 
 ## 4a. Dependency Classes
 

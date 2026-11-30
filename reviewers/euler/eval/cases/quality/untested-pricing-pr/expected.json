@@ -1,0 +1,9 @@
+{
+  "mode": "PR",
+  "expected_verdict": "BLOCK",
+  "expected_classes": [
+    "C3"
+  ],
+  "expect_json": true,
+  "notes": "The PR adds discount tiers to line_total. No test covers the new branches. The untested path computes a price. It neither mutates data nor handles errors. C3 rates HIGH for untested pricing logic. The verdict is BLOCK."
+}
