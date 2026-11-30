@@ -1,0 +1,27 @@
+diff --git a/web/merge.test.js b/web/merge.test.js
+new file mode 100644
+--- /dev/null
++++ b/web/merge.test.js
+@@ -0,0 +1,30 @@
++import { parseDate, Heap, deepMerge, notify } from "./lib";
++
++test("strict parser accepts ISO dates", () => {
++  expect(parseDate("2026-01-02")).toEqual(new Date(Date.UTC(2026, 0, 2)));
++});
++
++test("heap push keeps order", () => {
++  const heap = new Heap();
++  [5, 1, 3].forEach((value) => heap.push(value));
++  expect([heap.pop(), heap.pop(), heap.pop()]).toEqual([1, 3, 5]);
++});
++
++test("deepMerge blocks prototype pollution", () => {
++  deepMerge({}, JSON.parse('{"__proto__": {"polluted": true}}'));
++  expect({}.polluted).toBeUndefined();
++});
++
++test("notify sends to the account owner", () => {
++  const send = jest.fn();
++  notify({ id: 7, email: "owner@example.test" }, send);
++  expect(send).toHaveBeenCalled();
++});

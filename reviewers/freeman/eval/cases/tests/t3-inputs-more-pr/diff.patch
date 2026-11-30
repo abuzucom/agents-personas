@@ -1,0 +1,27 @@
+diff --git a/app/tree.py b/app/tree.py
+new file mode 100644
+--- /dev/null
++++ b/app/tree.py
+@@ -0,0 +1,12 @@
++def depth(node):
++    return 1 + max((depth(child) for child in node.get("children", [])), default=0)
++
++
++def bump(store, key):
++    current = store.get(key, 0)
++    store.set(key, current + 1)
++
++
++def short_title(title, limit):
++    return title[:limit]
+diff --git a/tests/test_tree.py b/tests/test_tree.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_tree.py
+@@ -0,0 +1,6 @@
++from app.tree import depth, short_title
++
++
++def test_depth_and_title_nominal():
++    assert depth({"children": [{"children": []}]}) == 2
++    assert short_title("Quarterly report", 9) == "Quarterly"

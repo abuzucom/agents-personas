@@ -1,0 +1,22 @@
+============================= test session starts ==============================
+collected 1 item
+
+tests/test_queue.py::test_worker_drains_queue FAILED
+
+=================================== FAILURES ===================================
+___________________________ test_worker_drains_queue ___________________________
+    def test_worker_drains_queue():
+        worker.start()
+        queue.put("job-1")
+        time.sleep(0.5)
+>       assert queue.empty()
+E       AssertionError: assert False
+
+tests/test_queue.py:14: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_queue.py::test_worker_drains_queue - AssertionError
+============================== 1 failed in 0.62s ===============================
+
+Rerun 1 of 1
+tests/test_queue.py::test_worker_drains_queue PASSED
+============================== 1 passed in 0.58s ===============================

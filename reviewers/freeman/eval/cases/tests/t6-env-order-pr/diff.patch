@@ -1,0 +1,21 @@
+diff --git a/tests/test_tags.py b/tests/test_tags.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_tags.py
+@@ -0,0 +1,17 @@
++import os
++
++from tags import connect, unique_tags
++
++
++def database():
++    return connect(os.environ.get("DATABASE_URL", "sqlite:///:memory:"))
++
++
++def test_unique_tags_lists_each_tag():
++    tags = unique_tags(database(), ["b", "a", "b"])
++    if os.environ.get("CI"):
++        assert len(tags) == 2
++    else:
++        assert list(tags) == ["b", "a"]
++    assert isinstance(tags, set)

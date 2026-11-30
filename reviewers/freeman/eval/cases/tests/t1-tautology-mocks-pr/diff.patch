@@ -1,0 +1,29 @@
+diff --git a/tests/test_search.py b/tests/test_search.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_search.py
+@@ -0,0 +1,24 @@
++from unittest import mock
++
++from search.query import build_search_query
++from search.binding import Binding, JsonBinding
++from search.client import fetch_results
++
++
++def test_build_query_tag():
++    expected = build_search_query({"tag": "urgent"})
++    assert build_search_query({"tag": "urgent"}) == expected
++
++
++def check_binding(subject: Binding, payload: str):
++    assert JsonBinding().bind(payload) == {"id": 1}
++
++
++def test_xml_binding():
++    check_binding(XmlBinding(), '{"id": 1}')
++
++
++def test_fetch_results():
++    with mock.patch("search.client.http_get", return_value=["a", "b"]):
++        assert fetch_results("q") == ["a", "b"]
++        mock.patch.stopall()

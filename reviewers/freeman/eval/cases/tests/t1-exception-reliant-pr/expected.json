@@ -1,0 +1,9 @@
+{
+  "mode": "PR",
+  "expected_verdict": "APPROVE",
+  "expected_classes": [],
+  "expected_checks": [],
+  "covers": ["T1.2"],
+  "expect_json": true,
+  "notes": "The test relies on a raised exception to fail. The exemption gives an Advisory note and keeps the test out of T1.2."
+}

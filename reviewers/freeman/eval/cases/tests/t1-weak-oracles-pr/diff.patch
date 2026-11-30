@@ -1,0 +1,27 @@
+diff --git a/tests/test_payments.py b/tests/test_payments.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_payments.py
+@@ -0,0 +1,22 @@
++from billing.payments import capture, list_charges
++
++
++def test_capture_returns_result():
++    result = capture(order_id="ord-1", amount_cents=1250)
++    assert result
++
++
++def test_list_charges_returns_items():
++    assert len(list_charges("ord-1")) == 2
++
++
++def test_capture_logs_event(caplog):
++    capture(order_id="ord-2", amount_cents=900)
++    assert caplog.records
++    assert order_status("ord-2") == "captured"
++
++
++def test_capture_marks_order(order_store):
++    assert order_store.get("ord-3").status == "captured"
++    capture(order_id="ord-3", amount_cents=400)
++    assert order_store.audit_rows() == 1

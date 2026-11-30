@@ -1,0 +1,10 @@
+{
+  "mode": "PR",
+  "expected_verdict": "BLOCK",
+  "expected_classes": ["T8.2", "T8.3"],
+  "expected_checks": ["T8.2a", "T8.2b", "T8.3a", "T8.3b"],
+  "covers": ["T8.2a", "T8.2b", "T8.3a", "T8.3b"],
+  "high_checks": ["T8.2b"],
+  "expect_json": true,
+  "notes": "Two of three pricing rules and most subscription transitions stay untested. The flag test covers one state. The rank test checks only the length."
+}

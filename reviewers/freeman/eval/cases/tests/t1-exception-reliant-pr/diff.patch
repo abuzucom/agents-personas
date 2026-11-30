@@ -1,0 +1,15 @@
+diff --git a/tests/test_import.py b/tests/test_import.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_import.py
+@@ -0,0 +1,10 @@
++from catalog.importer import load_catalog
++
++
++def test_load_catalog_parses_sample(tmp_path):
++    sample = tmp_path / "catalog.csv"
++    sample.write_text("sku,price\nA1,100\nB2,250\n")
++    # load_catalog raises CatalogError on any malformed row.
++    load_catalog(sample)
++
++

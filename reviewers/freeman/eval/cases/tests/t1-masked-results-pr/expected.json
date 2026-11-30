@@ -1,0 +1,9 @@
+{
+  "mode": "PR",
+  "expected_verdict": "NEEDS-HUMAN",
+  "expected_classes": ["T1.3"],
+  "expected_checks": ["T1.3a", "T1.3b", "T1.3c"],
+  "covers": ["T1.3a", "T1.3b", "T1.3c"],
+  "expect_json": true,
+  "notes": "A one-line query change regenerates a 410-line snapshot and adds a rerun marker. The exact query count changes from 4 to 1 with no derivation in the pull request."
+}

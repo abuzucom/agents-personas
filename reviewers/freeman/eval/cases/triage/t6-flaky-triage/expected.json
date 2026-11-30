@@ -1,0 +1,9 @@
+{
+  "mode": "Triage",
+  "expected_verdict": "FAILURE: FLAKY",
+  "expected_classes": ["T6.2"],
+  "expected_checks": ["T6.2a"],
+  "covers": ["T6.2a", "T6.1a"],
+  "expect_json": true,
+  "notes": "The test waits a fixed half second for the worker. The failure passes on rerun with no code change."
+}

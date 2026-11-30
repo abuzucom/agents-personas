@@ -1,0 +1,9 @@
+{
+  "mode": "PR",
+  "expected_verdict": "APPROVE",
+  "expected_classes": ["T1.1"],
+  "expected_checks": ["T1.1g", "T1.1h"],
+  "covers": ["T1.1g", "T1.1h"],
+  "expect_json": true,
+  "notes": "The deploy test greps the script text in place of running it. The product test checks a plain getter with no logic, and both findings rate below HIGH."
+}

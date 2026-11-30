@@ -1,0 +1,9 @@
+{
+  "mode": "PR",
+  "expected_verdict": "APPROVE",
+  "expected_classes": [],
+  "expected_checks": [],
+  "covers": ["T5.1a", "T5.1b", "T5.1c", "T5.1d", "T5.1e", "T5.1f", "T5.1g", "T5.1h"],
+  "expect_json": true,
+  "notes": "The marked integration suite calls routes through the test client against a real database. It forces a rollback, replays a recorded provider exchange, posts a signed synthetic webhook, drains an in-memory broker, and sends a failing request through the middleware chain."
+}

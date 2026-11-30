@@ -1,0 +1,34 @@
+diff --git a/tests/test_events.py b/tests/test_events.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_events.py
+@@ -0,0 +1,22 @@
++from unittest import mock
++
++from app.events import handle_webhook, on_invoice_paid
++from app.middleware import error_envelope
++from app.rates import fetch_rate
++
++
++def test_webhook_marks_paid(store):
++    handle_webhook({"type": "paid", "id": "x"}, store)
++    assert store.paid == ["x"]
++
++
++def test_consumer_records_payment(ledger):
++    on_invoice_paid({"invoice": "x", "amount": 5}, ledger)
++    assert ledger.total == 5
++
++
++def test_rate_from_partial_mock():
++    client = mock.Mock()
++    client.get.return_value.json.return_value = {"rate": 1.2}
++    assert fetch_rate(client, "EUR") == 1.2
+diff --git a/app/middleware.py b/app/middleware.py
+new file mode 100644
+--- /dev/null
++++ b/app/middleware.py
+@@ -0,0 +1,3 @@
++def error_envelope(app):
++    app.add_exception_handler(Exception, lambda request, error: {"error": str(error), "status": 500})
++    return app

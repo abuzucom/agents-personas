@@ -1,0 +1,57 @@
+{
+  "persona": "freeman",
+  "function": "tests",
+  "options": {
+    "critical_flows": {"type": "string", "default": "", "trusted": true},
+    "test_layout": {"type": "string", "default": "", "trusted": true},
+    "include_advisory": {"type": "boolean", "default": false, "trusted": true}
+  },
+  "modes": {
+    "tests": {
+      "prompt": "bundles/tests-full.md",
+      "review": true,
+      "default": true,
+      "json_mode": "PR",
+      "require_coverage": true,
+      "finding_rules": {
+        "keys": ["severity", "class", "check", "file", "line", "title", "consequence"],
+        "severities": ["HIGH", "MEDIUM", "LOW"]
+      }
+    },
+    "file": {
+      "prompt": "bundles/tests-full.md",
+      "local": true,
+      "json_mode": "File",
+      "verdict_line": "RISK",
+      "verdicts": ["HIGH", "MEDIUM", "LOW", "NONE-FOUND"]
+    },
+    "piece": {
+      "prompt": "bundles/tests-full.md",
+      "local": true,
+      "json_mode": "Piece",
+      "verdict_line": "RISK (partial)",
+      "verdicts": ["HIGH", "MEDIUM", "LOW", "NONE-FOUND", "NEEDS-HUMAN"]
+    },
+    "wholesale": {
+      "prompt": "bundles/tests-full.md",
+      "local": true,
+      "json_mode": "Wholesale",
+      "verdict_line": "RISK",
+      "verdicts": ["HIGH", "MEDIUM", "LOW", "NONE-FOUND"]
+    },
+    "contract": {
+      "prompt": "bundles/tests-full.md",
+      "local": true,
+      "json_mode": "Contract",
+      "verdict_line": "CONTRACT",
+      "verdicts": ["COMPLETE", "GAPS", "NEEDS-HUMAN"]
+    },
+    "triage": {
+      "prompt": "bundles/tests-full.md",
+      "local": true,
+      "json_mode": "Triage",
+      "verdict_line": "FAILURE",
+      "verdicts": ["FLAKY", "CONSISTENT", "REGRESSION", "PERFORMANCE", "NEEDS-HUMAN"]
+    }
+  }
+}

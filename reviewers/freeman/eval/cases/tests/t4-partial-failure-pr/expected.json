@@ -1,0 +1,10 @@
+{
+  "mode": "PR",
+  "expected_verdict": "BLOCK",
+  "expected_classes": ["T4.3"],
+  "expected_checks": ["T4.3"],
+  "covers": ["T4.3"],
+  "high_checks": ["T4.3"],
+  "expect_json": true,
+  "notes": "No test fails the reservation after the charge, so the refund stays unproven. No test delivers a shipment message twice. A payment flow raises the finding to HIGH."
+}

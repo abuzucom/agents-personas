@@ -1,0 +1,36 @@
+diff --git a/app/orders.py b/app/orders.py
+new file mode 100644
+--- /dev/null
++++ b/app/orders.py
+@@ -0,0 +1,14 @@
++from pydantic import BaseModel
++
++
++class DuplicateOrder(Exception):
++    pass
++
++
++class OrderIn(BaseModel):
++    sku: str
++    quantity: int
++
++
++async def place(repo, payload):
++    order = OrderIn(**payload)
++    try:
++        return await repo.insert(order)
++    except repo.IntegrityError as error:
++        raise DuplicateOrder(order.sku) from error
+diff --git a/tests/test_orders.py b/tests/test_orders.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_orders.py
+@@ -0,0 +1,7 @@
++from unittest import mock
++
++from app.orders import place
++
++
++async def test_place_succeeds():
++    repo = mock.AsyncMock()
++    assert await place(repo, {"sku": "A1", "quantity": 2}) is repo.insert.return_value

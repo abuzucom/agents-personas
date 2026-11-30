@@ -1,0 +1,25 @@
+diff --git a/tests/test_discount.py b/tests/test_discount.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_discount.py
+@@ -0,0 +1,20 @@
++import pytest
++
++from pricing import apply_discount
++
++
++def test_discount_applies_ten_percent_to_member_orders():
++    order = {"member": True, "subtotal": 200}
++    priced = apply_discount(order)
++    assert priced["discount"] == 20
++    assert priced["total"] == 180
++    assert priced["currency"] == "EUR"
++    assert priced["lines"] == []
++    assert priced["member"] is True
++
++
++def test_discount_skips_guest_orders():
++    priced = apply_discount({"member": False, "subtotal": 200})
++    assert priced["discount"] == 0
++    with pytest.raises(KeyError):
++        apply_discount({"member": True})

@@ -1,0 +1,9 @@
+{
+  "mode": "PR",
+  "expected_verdict": "APPROVE",
+  "expected_classes": [],
+  "expected_checks": [],
+  "covers": ["T2.1a", "T2.1b", "T2.1c", "T2.1d", "T2.1e", "T2.2a", "T2.2b"],
+  "expect_json": true,
+  "notes": "The checkout spec drives the flow against the sandbox and asserts the charge. The matrix holds three engines and a mobile project."
+}

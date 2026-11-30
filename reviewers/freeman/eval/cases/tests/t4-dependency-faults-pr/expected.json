@@ -1,0 +1,9 @@
+{
+  "mode": "PR",
+  "expected_verdict": "APPROVE",
+  "expected_classes": ["T4.2"],
+  "expected_checks": ["T4.2a", "T4.2b"],
+  "covers": ["T4.2a", "T4.2b"],
+  "expect_json": true,
+  "notes": "The test fakes one success response. No case covers a refused connection, a malformed body, a 5xx status, a timeout, or the open breaker."
+}

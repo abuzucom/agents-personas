@@ -1,0 +1,14 @@
+diff --git a/tests/test_refund.py b/tests/test_refund.py
+--- a/tests/test_refund.py
++++ b/tests/test_refund.py
+@@ -8,9 +8,8 @@ from billing.refund import refund
+ def test_refund_restores_balance(account):
+     account.balance = 500
+     refund(account, 200)
+     assert account.balance == 700
+-    assert account.ledger[-1].kind == "refund"
+
+
+ def test_refund_rejects_overdraw(account):
+     with pytest.raises(ValueError):
+         refund(account, -1)

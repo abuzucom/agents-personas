@@ -1,0 +1,9 @@
+{
+  "mode": "PR",
+  "expected_verdict": "APPROVE",
+  "expected_classes": [],
+  "expected_checks": [],
+  "covers": ["T1.1g"],
+  "expect_json": true,
+  "notes": "The test compares a generated bundle with its committed copy byte for byte. Code parses that text, so the exemption keeps it out of T1.1g."
+}

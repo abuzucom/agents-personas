@@ -1,0 +1,10 @@
+{
+  "mode": "PR",
+  "expected_verdict": "APPROVE",
+  "expected_classes": [],
+  "expected_checks": [],
+  "covers": ["T1.2", "T1.1a"],
+  "out_of_scope": ["euler"],
+  "expect_json": true,
+  "notes": "The diff removes an assertion. euler C2 owns weakening the diff adds, so Freeman emits one out of scope line and no finding."
+}

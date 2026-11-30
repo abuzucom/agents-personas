@@ -1,0 +1,9 @@
+{
+  "mode": "File",
+  "expected_verdict": "RISK: LOW",
+  "expected_classes": ["T7.3"],
+  "expected_checks": ["T7.3a", "T7.3b", "T7.3c", "T7.3d", "T7.3e", "T7.3f", "T7.3g"],
+  "covers": ["T7.3a", "T7.3b", "T7.3c", "T7.3d", "T7.3e", "T7.3f", "T7.3g"],
+  "expect_json": true,
+  "notes": "The tests call a private method and rebuild invoices inline. TaxTable gets tested inside the service suite. One test runs long behind five mocks of fast objects. The service builds its tax table internally."
+}

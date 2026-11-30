@@ -1,0 +1,24 @@
+diff --git a/web/pages/signup.tsx b/web/pages/signup.tsx
+new file mode 100644
+--- /dev/null
++++ b/web/pages/signup.tsx
+@@ -0,0 +1,6 @@
++export default function Signup() {
++  return <SignupForm onSubmit={createAccount} next="/onboarding" />;
++}
+diff --git a/web/pages/sso/callback.tsx b/web/pages/sso/callback.tsx
+new file mode 100644
+--- /dev/null
++++ b/web/pages/sso/callback.tsx
+@@ -0,0 +1,5 @@
++export default function SsoCallback() {
++  return <CallbackHandler exchange={exchangeCode} next="/home" />;
++}
+diff --git a/web/pages/signup.test.tsx b/web/pages/signup.test.tsx
+new file mode 100644
+--- /dev/null
++++ b/web/pages/signup.test.tsx
+@@ -0,0 +1,6 @@
++test("signup form validates email", () => {
++  expect(validateEmail("a@example.test")).toBe(true);
++});

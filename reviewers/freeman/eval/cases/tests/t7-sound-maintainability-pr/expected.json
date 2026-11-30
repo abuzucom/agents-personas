@@ -1,0 +1,12 @@
+{
+  "mode": "PR",
+  "expected_verdict": "APPROVE",
+  "expected_classes": [],
+  "expected_checks": [],
+  "covers": [
+    "T7.1a", "T7.1b", "T7.1c", "T7.5",
+    "T7.6a", "T7.6b", "T7.6c", "T7.6d", "T7.6e", "T7.6f", "T7.6g"
+  ],
+  "expect_json": true,
+  "notes": "The tests query by role and assert observable totals. The session fixture stays small. A literal re.match inside a loop stays outside T7.6g."
+}

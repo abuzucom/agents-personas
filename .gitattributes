@@ -16,3 +16,6 @@ reviewers/foucault/AUDIT.md text eol=lf
 reviewers/euler/QUALITY.md text eol=lf
 reviewers/generay/TIME.md text eol=lf
 reviewers/generay/SYNC.md text eol=lf
+reviewers/freeman/AUDIT.md text eol=lf
+reviewers/freeman/docs/checks/*.md text eol=lf
+reviewers/freeman/bundles/*.md text eol=lf

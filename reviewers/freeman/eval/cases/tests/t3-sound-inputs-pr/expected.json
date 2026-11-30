@@ -1,0 +1,9 @@
+{
+  "mode": "PR",
+  "expected_verdict": "APPROVE",
+  "expected_classes": [],
+  "expected_checks": [],
+  "covers": ["T3.1a", "T3.1b", "T3.1c", "T3.1d", "T3.1e", "T3.1f"],
+  "expect_json": true,
+  "notes": "The tests cover empty input, a page past the end, deep nesting, concurrent writers, combining marks and emoji, and NaN. No edge input category stays untested."
+}

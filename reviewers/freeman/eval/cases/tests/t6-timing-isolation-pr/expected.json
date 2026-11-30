@@ -1,0 +1,10 @@
+{
+  "mode": "PR",
+  "expected_verdict": "BLOCK",
+  "expected_classes": ["T6.2", "T6.3"],
+  "expected_checks": ["T6.2a", "T6.2b", "T6.3a", "T6.3b", "T6.3c"],
+  "covers": ["T6.2a", "T6.2b", "T6.3a", "T6.3b", "T6.3c"],
+  "high_checks": ["T6.2b"],
+  "expect_json": true,
+  "notes": "The first test sleeps two seconds and binds a fixed port. The second test needs the first to run and asserts on a coroutine it never awaits."
+}

@@ -1,0 +1,33 @@
+diff --git a/tests/test_profile.py b/tests/test_profile.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_profile.py
+@@ -0,0 +1,28 @@
++from profile.service import resolve_name, clear_nickname, price_for, set_flag
++
++
++def test_legacy_name_is_ignored():
++    user = {"name": "Ada", "legacy_name": "Old"}
++    assert resolve_name(user) == "Ada"
++
++
++def test_clear_keeps_other_fields():
++    profile = {"nickname": "", "bio": ""}
++    clear_nickname(profile)
++    assert profile["bio"] == ""
++
++
++def test_cache_hit_skips_backend(cache, backend):
++    backend.price = 10
++    cache.put("sku-1", 10)
++    assert price_for("sku-1", cache, backend) == 10
++
++
++def test_readonly_flag_rejects_write():
++    settings = FrozenSettings()
++    try:
++        set_flag(settings, "beta", True)
++    except AttributeError:
++        pass
++    assert not hasattr(settings, "beta")
++

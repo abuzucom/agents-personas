@@ -1,0 +1,9 @@
+{
+  "mode": "PR",
+  "expected_verdict": "APPROVE",
+  "expected_classes": ["T5.1"],
+  "expected_checks": ["T5.1e", "T5.1f", "T5.1g", "T5.1h"],
+  "covers": ["T5.1e", "T5.1f", "T5.1g", "T5.1h"],
+  "expect_json": true,
+  "notes": "The webhook test uses a toy payload with no signature header. The consumer runs with no broker or serialization round trip. The error middleware has no request through the chain. The rate mock omits the response status and headers the real client returns."
+}

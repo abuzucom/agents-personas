@@ -1,0 +1,26 @@
+diff --git a/tests/test_cart.py b/tests/test_cart.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_cart.py
+@@ -0,0 +1,22 @@
++import re
++
++import pytest
++
++from cart import Cart
++
++
++@pytest.fixture(scope="session")
++def product_ids():
++    return ["sku-1", "sku-22", "sku-333"]
++
++
++def test_empty_cart_announces_state(page):
++    assert page.get_by_role("status").is_visible()
++
++
++def test_add_item_updates_total(product_ids):
++    cart = Cart()
++    cart.add(product_ids[0], 12)
++    assert cart.total == 12
++    assert all(re.match(r"sku-\d+", item) for item in product_ids)

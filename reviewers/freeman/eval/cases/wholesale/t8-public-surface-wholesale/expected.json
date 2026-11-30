@@ -1,0 +1,9 @@
+{
+  "mode": "Wholesale",
+  "expected_verdict": "RISK: MEDIUM",
+  "expected_classes": ["T8.1"],
+  "expected_checks": ["T8.1a", "T8.1b"],
+  "covers": ["T8.1a", "T8.1b"],
+  "expect_json": true,
+  "notes": "Two exported invoice functions have no test. The widely imported format_money helper has no test either."
+}

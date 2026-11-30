@@ -1,0 +1,37 @@
+diff --git a/tests/test_failures.py b/tests/test_failures.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_failures.py
+@@ -0,0 +1,28 @@
++import httpx
++import pytest
++
++from app.checkout import checkout, on_shipment
++from app.orders import DuplicateOrder, place
++from app.rates import BREAKER, fetch_rate
++
++
++async def test_duplicate_and_invalid_orders(pg_repo):
++    await place(pg_repo, {"sku": "A1", "quantity": 1})
++    with pytest.raises(DuplicateOrder, match="A1"):
++        await place(pg_repo, {"sku": "A1", "quantity": 1})
++    with pytest.raises(ValueError, match="quantity"):
++        await place(pg_repo, {"sku": "A2", "quantity": "many"})
++
++
++@pytest.mark.parametrize("fault", [httpx.ConnectError("refused"), httpx.ReadTimeout("slow")])
++def test_rate_faults_open_breaker(respx_mock, fault, client):
++    respx_mock.get("https://rates.example/rates/EUR").mock(side_effect=fault)
++    for _ in range(3):
++        with pytest.raises(httpx.HTTPError):
++            fetch_rate(client, "EUR")
++    assert BREAKER.state == "open"
++
++
++def test_refund_and_single_effect(fake_payments, failing_stock, order, ledger, message):
++    with pytest.raises(failing_stock.Unavailable):
++        checkout(fake_payments, failing_stock, order)
++    assert fake_payments.refunded == [fake_payments.charges[0]]
++    on_shipment(message, ledger)
++    on_shipment(message, ledger)
++    assert ledger.entries == [(message["order_id"], message["amount"])]

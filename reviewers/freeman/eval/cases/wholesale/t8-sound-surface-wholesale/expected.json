@@ -1,0 +1,9 @@
+{
+  "mode": "Wholesale",
+  "expected_verdict": "RISK: NONE-FOUND",
+  "expected_classes": [],
+  "expected_checks": [],
+  "covers": ["T8.1a", "T8.1b"],
+  "expect_json": true,
+  "notes": "Every exported function and shared helper has a test with literal expectations."
+}

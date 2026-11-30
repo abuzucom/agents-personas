@@ -1,0 +1,19 @@
+diff --git a/tests/test_deploy.py b/tests/test_deploy.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_deploy.py
+@@ -0,0 +1,14 @@
++from pathlib import Path
++
++from shop.models import Product
++
++
++def test_deploy_script_sets_region():
++    text = Path("scripts/deploy.sh").read_text()
++    assert "REGION=eu-west" in text
++
++
++def test_product_name_getter():
++    product = Product(name="Lamp")
++    assert product.name == "Lamp"
++

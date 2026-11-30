@@ -1,0 +1,9 @@
+{
+  "mode": "PR",
+  "expected_verdict": "APPROVE",
+  "expected_classes": ["T3.1"],
+  "expected_checks": ["T3.1a", "T3.1b", "T3.1f"],
+  "covers": ["T3.1a", "T3.1b", "T3.1f"],
+  "expect_json": true,
+  "notes": "The test supplies one nominal page. No case covers an empty list, the last page, a page past the end, or an empty chunk that divides by zero."
+}

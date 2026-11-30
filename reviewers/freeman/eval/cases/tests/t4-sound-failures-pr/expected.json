@@ -1,0 +1,9 @@
+{
+  "mode": "PR",
+  "expected_verdict": "APPROVE",
+  "expected_classes": [],
+  "expected_checks": [],
+  "covers": ["T4.1a", "T4.1b", "T4.1c", "T4.1d", "T4.1e", "T4.2a", "T4.2b", "T4.3"],
+  "expect_json": true,
+  "notes": "The tests force each failure. A real database raises the unique violation. Fault fakes drive the breaker open. The step failure and the double delivery have assertions."
+}

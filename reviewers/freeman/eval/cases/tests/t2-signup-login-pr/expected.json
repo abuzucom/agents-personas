@@ -1,0 +1,9 @@
+{
+  "mode": "PR",
+  "expected_verdict": "NEEDS-HUMAN",
+  "expected_classes": ["T2.1"],
+  "expected_checks": ["T2.1a", "T2.1c"],
+  "covers": ["T2.1a", "T2.1c"],
+  "expect_json": true,
+  "notes": "The pull request adds signup and an SSO callback with a unit test of email validation alone. No E2E test drives either flow, and the inferred flows escalate."
+}

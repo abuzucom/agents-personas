@@ -1,0 +1,10 @@
+{
+  "mode": "PR",
+  "expected_verdict": "BLOCK",
+  "expected_classes": ["T1.1"],
+  "expected_checks": ["T1.1b", "T1.1c", "T1.1d"],
+  "covers": ["T1.1b", "T1.1c", "T1.1d"],
+  "high_checks": ["T1.1d"],
+  "expect_json": true,
+  "notes": "The query test builds the expected value with the code under test. The binding helper ignores its subject and asserts through JsonBinding, and the fetch test asserts the literal the mock returns."
+}

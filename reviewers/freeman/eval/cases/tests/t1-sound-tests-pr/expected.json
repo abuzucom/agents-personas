@@ -1,0 +1,14 @@
+{
+  "mode": "PR",
+  "expected_verdict": "APPROVE",
+  "expected_classes": [],
+  "expected_checks": [],
+  "covers": [
+    "T1.1a", "T1.1b", "T1.1c", "T1.1d", "T1.1e", "T1.1f", "T1.1g", "T1.1h",
+    "T1.2",
+    "T1.3a", "T1.3b", "T1.3c",
+    "T1.4a", "T1.4b", "T1.4c", "T1.4d", "T1.4e", "T1.4f", "T1.4g", "T1.4h"
+  ],
+  "expect_json": true,
+  "notes": "The table holds hand-derived literal values around the cap. The error test asserts the exception class and message."
+}
