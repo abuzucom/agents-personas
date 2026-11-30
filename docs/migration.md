@@ -14,8 +14,8 @@ Two caller files cover the planned workflow:
 - `examples/always-on-caller.yml` runs foucault and euler on every pull
   request after CI. Mark `foucault / security` and `euler / quality` as
   required checks.
-- `examples/label-caller.yml` runs adorno, generay, and havel when a
-  maintainer adds a label. These checks stay optional. A repository that
+- `examples/label-caller.yml` runs adorno, generay, havel, and Freeman when
+  a maintainer adds a label. These checks stay optional. A repository that
   wants manual scans only uses this pattern for every persona, foucault and
   euler included, and skips the always-on caller.
 
@@ -24,6 +24,7 @@ Two caller files cover the planned workflow:
 | `adorno-scan-requested` | adorno | default |
 | `generay-scan-requested` | generay | default (`time`) |
 | `havel-scan-requested` | havel | default |
+| `freeman-scan-requested` | freeman | default (`tests`) |
 
 GitHub lets anyone with triage access or higher add or remove any label.
 Repository access is the only control on who requests a scan.
@@ -306,4 +307,30 @@ the run did not check.
 
 The check run carries the name `havel / privacy`. The comment uses the
 shared layout with a `## Havel privacy review: <VERDICT>` heading.
+
+## freeman
+
+Freeman starts in this repository. No old workflow exists. A caller pins
+`abuzucom/agents-personas/.github/workflows/freeman-tests-review.yml@<sha>`.
+
+| Input | Value |
+|---|---|
+| `personas_ref` | the same full commit SHA as the `uses:` pin |
+| `critical_flows` | optional declared critical flows |
+| `test_layout` | optional path globs per test layer |
+| `include_advisory` | optional, `false` keeps Advisory classes out of the `tests` mode |
+| `paths` | optional test path globs |
+
+The secret is `MODEL_API_KEY` with `required: true`. A fork pull request
+without `fork_review: true` posts a `skipped` check.
+
+The engine sends the three options in `TRUSTED_CONTEXT.options`. Pull
+request content has no path to these values.
+
+This repository's caller passes test path globs in `paths`. A pull request
+that changes no test path gets a skipped check. The `freeman-scan-requested`
+label overrides that filter.
+
+The check run carries the name `freeman / tests`. The comment uses the
+shared layout with a `## Freeman tests review: <VERDICT>` heading.
 
