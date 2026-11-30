@@ -133,6 +133,7 @@ class ExampleCallerTest(unittest.TestCase):
             "adorno": "adorno-scan-requested",
             "generay": "generay-scan-requested",
             "havel": "havel-scan-requested",
+            "freeman": "freeman-scan-requested",
         }
         self.assertEqual(set(workflow["jobs"]), set(labels))
         for job_name, label in labels.items():

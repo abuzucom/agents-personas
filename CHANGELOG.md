@@ -14,6 +14,28 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] (2026-11-30)
+
+### Added
+- Add `reviewers/freeman/review_hooks.py` and the Freeman prescan. The
+  `case_context` hook adds `prescan`, `test_layers`, and `test_index`
+  items to `REVIEW_TARGET`. Six scanners cover T1.2, T1.1a, T6.1a, T6.1b,
+  T6.2a, and T7.5. The model confirms or dismisses each candidate.
+- Add `reviewers/freeman/scripts/freeman_reply.py`. The `validate_reply`
+  hook checks check IDs, severity caps, the advisory gate, and the
+  consequence field of each finding.
+- Add `.github/workflows/freeman-tests-review.yml`. The Freeman wrapper
+  forwards the engine inputs and the trusted `critical_flows`,
+  `test_layout`, and `include_advisory` options. It requires
+  `MODEL_API_KEY`.
+- Add `.github/workflows/freeman-tests-review-pr.yml`. It reviews this
+  repository's pull requests that change a test path after the Convention
+  Sync Check. The `freeman-scan-requested` label overrides the path filter.
+- Add a Freeman job to `examples/label-caller.yml`.
+- Register Freeman in the `Makefile` lint lists,
+  `tools/release_personas.py`, `.compliance-tree-exemptions.json`, the
+  README persona table, and `docs/migration.md`.
+
 ## [1.1.0] (2026-11-29)
 
 ### Added

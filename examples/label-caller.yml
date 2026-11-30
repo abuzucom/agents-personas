@@ -73,3 +73,22 @@ jobs:
       regimes: ""
     secrets:
       MODEL_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
+
+  freeman:
+    if: >-
+      contains(github.event.pull_request.labels.*.name, 'freeman-scan-requested') &&
+      (github.event.action != 'unlabeled' || github.event.label.name == 'stop-requested')
+    permissions:
+      checks: write
+      contents: read
+      pull-requests: write
+    uses: abuzucom/agents-personas/.github/workflows/freeman-tests-review.yml@0000000000000000000000000000000000000000
+    with:
+      personas_ref: "0000000000000000000000000000000000000000"
+      # Declare critical flows, for example "checkout, login". Freeman
+      # labels each other flow inferred and caps it at NEEDS-HUMAN.
+      critical_flows: ""
+      test_layout: ""
+      include_advisory: false
+    secrets:
+      MODEL_API_KEY: ${{ secrets.OLLAMA_API_KEY }}

@@ -17,6 +17,7 @@ WRAPPER_PATHS = tuple(WORKFLOWS / name for name in (
     "adorno-ui-review.yml",
     "euler-quality-review.yml",
     "foucault-security-review.yml",
+    "freeman-tests-review.yml",
     "generay-time-review.yml",
     "havel-privacy-review.yml",
 ))

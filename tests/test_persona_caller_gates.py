@@ -19,6 +19,7 @@ CALLERS = {
     "adorno": "adorno-ui-review-pr.yml",
     "euler": "euler-quality-review-pr.yml",
     "foucault": "foucault-security-review-pr.yml",
+    "freeman": "freeman-tests-review-pr.yml",
     "generay": "generay-time-review-pr.yml",
     "havel": "havel-privacy-review-pr.yml",
 }

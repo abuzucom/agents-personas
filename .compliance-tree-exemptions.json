@@ -40,6 +40,19 @@
         "pull-requests": "write"
       }
     },
+    ".github/workflows/freeman-tests-review-pr.yml": {
+      "secrets": [
+        "OLLAMA_API_KEY"
+      ],
+      "sha256": "82650f492fdac4035ec08371f7f28c966cc00cab5c0adb44f09099d71cf4f64f",
+      "reusable_workflows": {
+        "./.github/workflows/freeman-tests-review.yml": "7d62229ff8d3fad6553a94b8a6097ef1e9efeed783760b1db2fefe866a60ad20"
+      },
+      "permissions": {
+        "checks": "write",
+        "pull-requests": "write"
+      }
+    },
     ".github/workflows/generay-time-review-pr.yml": {
       "secrets": [
         "OLLAMA_API_KEY"
