@@ -14,19 +14,42 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.1.2] (2026-11-30)
-
-### Fixed
-- Rate euler C3 HIGH when an untested path computes prices, billing
-  amounts, or entitlements. Such logic previously rated below HIGH and never
-  gave BLOCK. Add the `untested-pricing-pr` euler eval case.
+## [1.2.1] (2026-11-30)
 
 ### Added
+- Add `reviewers/freeman/review_hooks.py` and the Freeman prescan. The
+  `case_context` hook adds `prescan`, `test_layers`, and `test_index`
+  items to `REVIEW_TARGET`. Six scanners cover T1.2, T1.1a, T6.1a, T6.1b,
+  T6.2a, and T7.5. The model confirms or dismisses each candidate. The
+  prescan refuses a symlink or a path outside the head tree. A test index
+  item lists a test only when the test imports the module and names the
+  symbol. A `src/` layout source matches its import name. An added JS or
+  TS test block with no assertion call gets a T1.2 candidate. The index
+  walk keeps at most 2000 paths and counts the rest.
+- Add `reviewers/freeman/scripts/freeman_reply.py`. The `validate_reply`
+  hook checks check IDs, severity caps, the advisory gate, and the
+  consequence field of each finding.
+- Add `.github/workflows/freeman-tests-review.yml`. The Freeman wrapper
+  forwards the engine inputs and the trusted `critical_flows`,
+  `test_layout`, and `include_advisory` options. It requires
+  `MODEL_API_KEY`.
+- Add `.github/workflows/freeman-tests-review-pr.yml`. It reviews this
+  repository's pull requests that change a test path after the Convention
+  Sync Check. The `freeman-scan-requested` label overrides the path filter.
+- Add a Freeman job to `examples/label-caller.yml`.
+- Register Freeman in the `Makefile` lint lists,
+  `tools/release_personas.py`, `.compliance-tree-exemptions.json`, the
+  README persona table, and `docs/migration.md`.
 - Pin the Freeman caller and wrapper digests in
   `.compliance-tree-exemptions.json`. The immutable-compliance scan reads
   the manifest from the base branch only. The entry matches the
   `freeman-tests-review-pr.yml` caller and the `freeman-tests-review.yml`
   wrapper in abuzucom/agents-personas#49.
+
+### Fixed
+- Rate euler C3 HIGH when an untested path computes prices, billing
+  amounts, or entitlements. Such logic previously rated below HIGH and never
+  gave BLOCK. Add the `untested-pricing-pr` euler eval case.
 
 ## [1.1.0] (2026-11-29)
 

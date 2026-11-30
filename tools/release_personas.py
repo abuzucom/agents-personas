@@ -57,6 +57,7 @@ CALLER_WORKFLOWS = (
     "adorno-ui-review.yml",
     "generay-time-review.yml",
     "havel-privacy-review.yml",
+    "freeman-tests-review.yml",
 )
 USAGE_NOTES_HEADER = """\
 ## Using this version

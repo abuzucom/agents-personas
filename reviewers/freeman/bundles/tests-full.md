@@ -1280,6 +1280,12 @@ compiled patterns.
 Freeman links tests to symbols through imports, call sites, and names. The engine runs no coverage tool. The hook index
 in `REVIEW_TARGET` lists the links. Coverage reports in the head tree stay untrusted.
 
+A Python index item lists a test only when the test imports the module and names the symbol. A module import alone
+covers no symbol. A source file under `src/` also matches the import name without the `src` segment.
+
+An index item with `incomplete` true lists a partial test set. `skipped_tests` counts the test files the walk left out.
+An empty test list on such an item gives no T8 finding. The `Unseen:` line names the skipped test files instead.
+
 **Precedence.** euler C3 owns changed code with no test in a pull request. T8 owns partial coverage in a pull request.
 T8.1 runs in the File, Piece, and Wholesale modes.
 

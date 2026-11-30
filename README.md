@@ -14,9 +14,10 @@ check run and one comment per mode.
 | generay | time | `.github/workflows/generay-time-review.yml` | [`reviewers/generay/README.md`](reviewers/generay/README.md) |
 | adorno | ui | `.github/workflows/adorno-ui-review.yml` | [`reviewers/adorno/README.md`](reviewers/adorno/README.md) |
 | havel | privacy | `.github/workflows/havel-privacy-review.yml` | [`reviewers/havel/README.md`](reviewers/havel/README.md) |
+| freeman | tests | `.github/workflows/freeman-tests-review.yml` | [`reviewers/freeman/README.md`](reviewers/freeman/README.md) |
 
-Each persona came from its own repository. `reviewers/<name>/PROVENANCE.md`
-maps every file to its source and lists each edit.
+Each imported persona came from its own repository. `reviewers/<name>/PROVENANCE.md`
+maps every file to its source and lists each edit. Every Freeman file starts in this repository.
 
 ## How a review runs
 
@@ -64,14 +65,16 @@ side.
 - Pass the provider key as the `MODEL_API_KEY` secret.
 - `examples/always-on-caller.yml` runs foucault and euler on every pull
   request after CI.
-- `examples/label-caller.yml` runs adorno, generay, and havel when a
-  maintainer adds a `<persona>-scan-requested` label.
+- `examples/label-caller.yml` runs adorno, generay, havel, and Freeman when
+  a maintainer adds a `<persona>-scan-requested` label.
 - [`docs/migration.md`](docs/migration.md) maps the inputs of each old
   persona workflow to its wrapper.
 
-This repository reviews its own pull requests with the five `*-review-pr.yml`
-callers. foucault and euler run after the Convention Sync Check. adorno,
-generay, and havel run only under the matching scan label.
+This repository reviews its own pull requests with the six `*-review-pr.yml`
+callers. foucault and euler run after the Convention Sync Check. Freeman runs
+after the Convention Sync Check on pull requests that change a test path.
+adorno, generay, and havel run only under the matching scan label. The
+`freeman-scan-requested` label runs Freeman on any pull request.
 
 ## Tagged versions
 
