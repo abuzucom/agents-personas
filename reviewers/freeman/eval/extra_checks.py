@@ -157,30 +157,65 @@ def build_model_input(case: dict, system_prompt: str) -> str:
     return json.dumps(envelope, ensure_ascii=True, sort_keys=True)
 
 
+ROUTE_PREFIX = "Out of scope:"
+ROUTE_REASON_SEPARATOR = " - "
+
+
+def _reported_checks(findings: list, severity: str | None = None) -> set[str] | None:
+    """Return the string check IDs of the findings, or None when one is malformed.
+
+    A model reply is untrusted. A non-string check value would raise on the
+    set build, so it fails the grade instead.
+    """
+    checks = set()
+    for item in findings:
+        if not isinstance(item, dict) or not isinstance(item.get("check"), str):
+            return None
+        if severity is None or item.get("severity") == severity:
+            checks.add(item["check"])
+    return checks
+
+
 def _checks_grade(expected: dict, findings: list) -> tuple[str, bool, str]:
     """Grade the reported check IDs against expected_checks."""
-    reported = {item.get("check") for item in findings if isinstance(item, dict)}
+    reported = _reported_checks(findings)
+    if reported is None:
+        return ("freeman checks", False, "VERDICT_JSON carries a finding without a string check")
     wanted = set(expected["expected_checks"])
-    missing = sorted(wanted - reported)
-    unexpected = sorted(str(item) for item in reported - wanted)
-    problems = [f"missing expected check {item}" for item in missing]
-    problems += [f"unexpected check {item}" for item in unexpected]
+    problems = [f"missing expected check {item}" for item in sorted(wanted - reported)]
+    problems += [f"unexpected check {item}" for item in sorted(reported - wanted)]
     return ("freeman checks", not problems, "; ".join(problems) or "checks match")
 
 
 def _high_checks_grade(expected: dict, findings: list) -> tuple[str, bool, str]:
     """Grade that every high_checks entry carries a HIGH finding."""
-    high = {item.get("check") for item in findings if isinstance(item, dict) and item.get("severity") == "HIGH"}
+    high = _reported_checks(findings, "HIGH")
+    if high is None:
+        return ("freeman high checks", False, "VERDICT_JSON carries a finding without a string check")
     missing = [item for item in expected["high_checks"] if item not in high]
     detail = f"no HIGH finding for {', '.join(missing)}" if missing else "high checks rated HIGH"
     return ("freeman high checks", not missing, detail)
 
 
+def _route_targets(response: str) -> set[str]:
+    """Return the persona token each `Out of scope:` line names.
+
+    The token runs from the prefix to the reason separator. A line that
+    names a longer token or two personas matches neither persona.
+    """
+    targets = set()
+    for line in response.splitlines():
+        if line.startswith(ROUTE_PREFIX):
+            target = line[len(ROUTE_PREFIX) :].split(ROUTE_REASON_SEPARATOR, 1)[0]
+            targets.add(target.strip().casefold())
+    return targets
+
+
 def _routes_grade(expected: dict, response: str) -> tuple[str, bool, str]:
-    """Grade that each out_of_scope persona appears on an `Out of scope:` line."""
-    route_lines = [line.casefold() for line in response.splitlines() if line.startswith("Out of scope:")]
-    missing = [item for item in expected["out_of_scope"] if not any(item in line for line in route_lines)]
-    detail = f"no Out of scope line names {', '.join(missing)}" if missing else "routes named"
+    """Grade that each out_of_scope persona has its own `Out of scope:` line."""
+    targets = _route_targets(response)
+    missing = [item for item in expected["out_of_scope"] if item.casefold() not in targets]
+    detail = f"no Out of scope line names exactly {', '.join(missing)}" if missing else "routes named"
     return ("freeman routes", not missing, detail)
 
 
