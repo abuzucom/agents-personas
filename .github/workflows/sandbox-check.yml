@@ -50,4 +50,5 @@ jobs:
           PERSONAS_REQUIRE_SANDBOX: "1"
         run: >-
           python -m unittest
-          tests.test_engine_hook_sandbox tests.test_engine_key_exposure tests.test_euler_review_hooks -v
+          tests.test_engine_hook_sandbox tests.test_engine_key_exposure tests.test_euler_review_hooks
+          tests.test_generay_review_hooks tests.test_havel_review_hooks -v

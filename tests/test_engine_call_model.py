@@ -79,8 +79,10 @@ class _FakeResponse:
         )
         self._raw = json.dumps(body).encode("utf-8")
 
-    def read(self, _limit: int) -> bytes:
-        return self._raw
+    def read(self, limit: int = -1) -> bytes:
+        # HTTPSResponse.read returns at most limit bytes. A double that
+        # ignores the limit would hide byte bound bugs in _read_response.
+        return self._raw if limit < 0 else self._raw[:limit]
 
     def __enter__(self):
         return self

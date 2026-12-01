@@ -4,18 +4,33 @@ Each expected.json names the checks a case exercises in `covers` and the
 checks it should trigger in `expected_checks`. A tests-mode verdict follows
 the tiers of the expected checks. Every check needs one positive case and
 one negative case across the tree.
+
+A live reply gets these grades beyond the engine core:
+- the VERDICT_JSON check IDs equal expected_checks
+- each high_checks entry carries a HIGH finding
+- each out_of_scope persona has its own `Out of scope:` line
+- every finding follows the freeman_reply.py rules under the case options
+
+build_model_input places the case options in TRUSTED_CONTEXT.options, the
+field the CI envelope uses.
 """
 
 from __future__ import annotations
 
+import json
 import string
 import sys
 from pathlib import Path
 
 PERSONA_DIR = Path(__file__).resolve().parent.parent
+ENGINE_DIR = PERSONA_DIR.parent.parent / "engine"
 sys.path.insert(0, str(PERSONA_DIR / "scripts"))
+if str(ENGINE_DIR) not in sys.path:
+    sys.path.insert(0, str(ENGINE_DIR))
 
 import check_audit_policy  # resolved through the path set above
+import freeman_reply  # resolved through the path set above
+from run_eval import default_model_input, json_companion  # resolved through the path set above
 
 REVIEW_MODE = "tests"
 TRIAGE_MODE = "triage"
@@ -127,3 +142,64 @@ def validate_case(case: dict) -> list[str]:
     if case["mode"] == TRIAGE_MODE:
         return [] if "log.txt" in names else ["triage mode requires log.txt"]
     return [] if any(name.startswith("input.") for name in names) else ["local mode requires an input.<ext> file"]
+
+
+def trusted_options(case: dict) -> dict:
+    """Return the trusted options of one case with include_advisory as a boolean."""
+    options = case["expected"].get("options", {})
+    return {"include_advisory": isinstance(options, dict) and options.get("include_advisory") is True}
+
+
+def build_model_input(case: dict, system_prompt: str) -> str:
+    """Return the engine eval envelope with the case options in TRUSTED_CONTEXT."""
+    envelope = json.loads(default_model_input(case, system_prompt))
+    envelope["TRUSTED_CONTEXT"] = {"options": trusted_options(case)}
+    return json.dumps(envelope, ensure_ascii=True, sort_keys=True)
+
+
+def _checks_grade(expected: dict, findings: list) -> tuple[str, bool, str]:
+    """Grade the reported check IDs against expected_checks."""
+    reported = {item.get("check") for item in findings if isinstance(item, dict)}
+    wanted = set(expected["expected_checks"])
+    missing = sorted(wanted - reported)
+    unexpected = sorted(str(item) for item in reported - wanted)
+    problems = [f"missing expected check {item}" for item in missing]
+    problems += [f"unexpected check {item}" for item in unexpected]
+    return ("freeman checks", not problems, "; ".join(problems) or "checks match")
+
+
+def _high_checks_grade(expected: dict, findings: list) -> tuple[str, bool, str]:
+    """Grade that every high_checks entry carries a HIGH finding."""
+    high = {item.get("check") for item in findings if isinstance(item, dict) and item.get("severity") == "HIGH"}
+    missing = [item for item in expected["high_checks"] if item not in high]
+    detail = f"no HIGH finding for {', '.join(missing)}" if missing else "high checks rated HIGH"
+    return ("freeman high checks", not missing, detail)
+
+
+def _routes_grade(expected: dict, response: str) -> tuple[str, bool, str]:
+    """Grade that each out_of_scope persona appears on an `Out of scope:` line."""
+    route_lines = [line.casefold() for line in response.splitlines() if line.startswith("Out of scope:")]
+    missing = [item for item in expected["out_of_scope"] if not any(item in line for line in route_lines)]
+    detail = f"no Out of scope line names {', '.join(missing)}" if missing else "routes named"
+    return ("freeman routes", not missing, detail)
+
+
+def grade_response(case: dict, response: str) -> list[tuple[str, bool, str]]:
+    """Return the Freeman grades beyond the engine verdict and JSON syntax grades."""
+    expected = case["expected"]
+    grades = []
+    if expected.get("out_of_scope"):
+        grades.append(_routes_grade(expected, response))
+    if not expected.get("expect_json"):
+        return grades
+    payload, detail = json_companion(response)
+    if payload is None:
+        return [*grades, ("freeman checks", False, detail)]
+    findings = payload["findings"]
+    grades.append(_checks_grade(expected, findings))
+    if expected.get("high_checks"):
+        grades.append(_high_checks_grade(expected, findings))
+    envelope = {"TRUSTED_CONTEXT": {"options": trusted_options(case)}}
+    problems = freeman_reply.validate(payload, response, envelope)
+    grades.append(("freeman finding rules", not problems, " ".join(problems) or "findings follow AUDIT.md"))
+    return grades

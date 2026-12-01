@@ -8,15 +8,23 @@ revision 97a2c84:
 - allow_non_ascii: true needs non-empty fixture_notes that state the reason.
 - A case holds at least one input file the adorno runner reads.
 
-The engine core grades the verdict line and the VERDICT_JSON companion.
+The engine core grades the verdict line and the VERDICT_JSON syntax.
+grade_response adds the reported finding classes against expected_classes.
 """
 
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 
 PERSONA_DIR = Path(__file__).resolve().parent.parent
+ENGINE_DIR = PERSONA_DIR.parent.parent / "engine"
+if str(ENGINE_DIR) not in sys.path:
+    sys.path.insert(0, str(ENGINE_DIR))
+
+from run_eval import json_companion  # resolved through the path set above
+
 CLASS_HEADING = re.compile(r"^### (2\.\d+)", re.MULTILINE)
 KNOWN_CLASSES = frozenset(CLASS_HEADING.findall((PERSONA_DIR / "AUDIT.md").read_text(encoding="utf-8")))
 # The input names the adorno runner reads, in its read order.
@@ -67,3 +75,18 @@ def validate_case(case: dict) -> list[str]:
     if any(name in CASE_INPUT_NAMES for name in case["files"]):
         return []
     return ["no recognized input file present: " + ", ".join(case["files"])]
+
+
+def grade_response(case: dict, response: str) -> list[tuple[str, bool, str]]:
+    """Return the class grade: reported finding classes must equal expected_classes."""
+    payload, detail = json_companion(response)
+    if payload is None:
+        return [("adorno classes", False, detail)]
+    findings = payload["findings"]
+    if not all(isinstance(item, dict) and isinstance(item.get("class"), str) for item in findings):
+        return [("adorno classes", False, "VERDICT_JSON carries a finding without a string class")]
+    reported = {item["class"] for item in findings}
+    wanted = set(case["expected"]["expected_classes"])
+    problems = [f"missing expected class {item}" for item in sorted(wanted - reported)]
+    problems += [f"unexpected class {item}" for item in sorted(reported - wanted)]
+    return [("adorno classes", not problems, "; ".join(problems) or "classes match")]
