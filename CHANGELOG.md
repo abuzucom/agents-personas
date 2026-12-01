@@ -34,7 +34,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Changed
 - Run the Generay and Havel hook tests under bubblewrap in
   `sandbox-check.yml`.
-- Add the review workflow and persona caller tests to `LINT_TESTS`.
 - Drop the duplicate Windows test step in `sync-check.yml`. Cache pip
   downloads in its Python setup steps.
 
