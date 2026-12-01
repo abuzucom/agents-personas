@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.3.1] (2026-12-01)
+## [1.3.2] (2026-12-01)
 
 ### Added
 - Add `grade_response` and `build_model_input` to the Freeman eval
@@ -26,6 +26,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Add `tests/test_check_conflict_markers.py`. It covers `check_content`
   and the default, `--all`, `--staged`, explicit file, and `--repo`
   `--tree` modes.
+- Add `tests/test_conflict_marker_messages.py`. It pins the exact
+  violation messages and line ranges of `check_content`.
 - Add tests for the OpenAI-compatible and Google replies in
   `engine/call_model.py`. Further tests cover transport faults, response
   bounds, the `Retry-After` cap, and the `call_model` entry point.
