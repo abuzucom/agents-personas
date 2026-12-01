@@ -14,6 +14,49 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.4] (2026-12-01)
+
+### Added
+- Add `grade_response` and `build_model_input` to the Freeman eval
+  extension. A live reply gets grades for its check IDs, its HIGH checks,
+  its `Out of scope:` routes, and the `freeman_reply.py` finding rules.
+  The case options reach `TRUSTED_CONTEXT.options`.
+- Add `grade_response` to the Adorno eval extension. A live reply gets a
+  grade for its finding classes against `expected_classes`.
+- Add `tests/test_check_conflict_markers.py`. It covers `check_content`
+  and the default, `--all`, `--staged`, explicit file, and `--repo`
+  `--tree` modes.
+- Add `tests/test_conflict_marker_messages.py`. It pins the exact
+  violation messages and line ranges of `check_content`.
+- Add tests for the OpenAI-compatible and Google replies in
+  `engine/call_model.py`. Further tests cover transport faults, response
+  bounds, the `Retry-After` cap, and the `call_model` entry point.
+- Add tests for the refusal paths of `complete_gate_adoption.main`.
+
+### Changed
+- Run the Generay and Havel hook tests under bubblewrap in
+  `sandbox-check.yml`.
+- Drop the duplicate Windows test step in `sync-check.yml`. Cache pip
+  downloads in its Python setup steps.
+
+### Fixed
+- Make the sandbox mode check decide `test_writable_file_is_rejected` on
+  a non-root runner.
+- Require a `gh release edit` line before the draft flag loop. Record the
+  real `check_file` calls in the absent file test.
+- Pin the review key serialization against a hand-written canonical string.
+- Call `comment_header` directly in its test.
+- Scope the cache wiring checks to the parsed lookup predicate and the
+  failure branch.
+- Honor the byte limit in the `_FakeResponse` double.
+- Register temporary directory cleanup through `addCleanup` in two test
+  fixtures.
+- Fail the Freeman check grades on a finding without a string check. Match
+  each `Out of scope:` line to exactly one persona token. Fail the route
+  grade on a route to an unknown persona.
+- Fail the Freeman and Adorno grades on a companion without a findings
+  list. The check repeats the `json_companion` contract inside each grader.
+
 ## [1.2.1] (2026-11-30)
 
 ### Added

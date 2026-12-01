@@ -10,12 +10,14 @@ import json
 import os
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
 import unittest
 import warnings
 from pathlib import Path
+from unittest.mock import patch
 
 ENGINE_DIR = Path(__file__).resolve().parent.parent / "engine"
 GIT_ENV = {
@@ -114,9 +116,26 @@ class TrustedPathTest(unittest.TestCase):
         self.assertTrue(sandbox.BWRAP_PATH.startswith("/"))
         self.assertIsNone(sandbox.trusted_bwrap(str(Path(self.temp.name) / "absent")))
 
+    def root_owned_status(self, mode: int) -> os.stat_result:
+        """Return the candidate's lstat result with root ownership and the given mode.
+
+        A non-root runner cannot create a root-owned file. Without this, the
+        ownership check rejects the candidate before the mode check runs.
+        """
+        fields = list(os.lstat(self.candidate))
+        fields[stat.ST_MODE] = stat.S_IFREG | mode
+        fields[stat.ST_UID] = 0
+        return os.stat_result(fields)
+
     def test_writable_file_is_rejected(self):
-        self.candidate.chmod(0o777)
-        self.assertIsNone(sandbox.trusted_bwrap(str(self.candidate)))
+        for mode in (0o777, 0o775, 0o757):
+            with self.subTest(mode=oct(mode)):
+                with patch.object(sandbox.os, "lstat", return_value=self.root_owned_status(mode)):
+                    self.assertIsNone(sandbox.trusted_bwrap(str(self.candidate)))
+
+    def test_root_owned_private_file_accepted(self):
+        with patch.object(sandbox.os, "lstat", return_value=self.root_owned_status(0o755)):
+            self.assertEqual(sandbox.trusted_bwrap(str(self.candidate)), str(self.candidate))
 
     def test_symlink_is_rejected(self):
         link = Path(self.temp.name) / "link"

@@ -104,6 +104,8 @@ class DraftJobTest(unittest.TestCase):
         self.assertIn("gh release create", self.runs)
         self.assertIn("--draft --verify-tag", self.runs)
         edits = [line for line in self.runs.splitlines() if "gh release edit" in line]
+        # An empty list would skip every --draft assertion below.
+        self.assertTrue(edits, "the job runs no gh release edit command")
         for line in edits:
             with self.subTest(line=line.strip()):
                 self.assertIn(" --draft ", line)

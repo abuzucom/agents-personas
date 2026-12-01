@@ -110,13 +110,26 @@ class TestLogicConsistency(unittest.TestCase):
             with open(present_path, "w", encoding="utf-8") as handle:
                 handle.write("clean content\n")
 
-            with mock.patch("scripts.check_conflict_markers._get_index_entries", return_value=[]), \
-                 mock.patch("scripts.check_conflict_markers._partition_index_entries", return_value=([], readable)), \
-                 mock.patch("scripts.check_conflict_markers._skip_worktree_paths", return_value=set()), \
-                 mock.patch("scripts.check_conflict_markers.get_git_attributes", return_value={}), \
-                 mock.patch("scripts.check_conflict_markers.check_file", return_value=[]):
-                violations = check_conflict_markers._check_all(tmpdir)
-                self.assertEqual(violations, [])
+            # _check_all passes repository-relative paths to check_file.
+            # The working directory matches the root main selects.
+            # The try block restores the directory before tmpdir cleanup.
+            # Windows refuses to delete the current working directory.
+            previous_directory = os.getcwd()
+            os.chdir(tmpdir)
+            try:
+                with mock.patch("scripts.check_conflict_markers._get_index_entries", return_value=[]), \
+                     mock.patch("scripts.check_conflict_markers._partition_index_entries", return_value=([], readable)), \
+                     mock.patch("scripts.check_conflict_markers._skip_worktree_paths", return_value=set()), \
+                     mock.patch("scripts.check_conflict_markers.get_git_attributes", return_value={}), \
+                     mock.patch(
+                         "scripts.check_conflict_markers.check_file", wraps=check_conflict_markers.check_file
+                     ) as recorded_check_file:
+                    violations = check_conflict_markers._check_all(tmpdir)
+            finally:
+                os.chdir(previous_directory)
+            self.assertEqual(violations, [])
+            checked_paths = [call.args[0] for call in recorded_check_file.call_args_list]
+            self.assertEqual(checked_paths, ["present.txt"])
 
 
 if __name__ == "__main__":

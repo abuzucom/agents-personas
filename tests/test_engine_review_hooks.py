@@ -125,6 +125,8 @@ class HookFixture(unittest.TestCase):
             )
         )
         self.temp = tempfile.TemporaryDirectory()
+        # addCleanup runs even when a git call below fails. tearDown would not.
+        self.addCleanup(self.temp.cleanup)
         base_dir = Path(self.temp.name)
         self.root = base_dir / "personas"
         self.persona_dir = self.root / "reviewers" / "euler"
@@ -163,9 +165,6 @@ class HookFixture(unittest.TestCase):
         self.adapter_dir.mkdir()
         (self.adapter_dir / "fake.py").write_text(ADAPTER_SOURCE, encoding="utf-8")
         self.out = base_dir / "out"
-
-    def tearDown(self):
-        self.temp.cleanup()
 
     def script(self, *steps) -> None:
         (self.adapter_dir / "steps.json").write_text(json.dumps(list(steps)), encoding="utf-8")

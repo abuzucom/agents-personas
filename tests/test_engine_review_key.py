@@ -6,6 +6,7 @@ every input that changes the review, so a changed input never reuses a
 stale verdict.
 """
 
+import hashlib
 import importlib.util
 import os
 import subprocess
@@ -71,6 +72,17 @@ class ReviewKeyTest(unittest.TestCase):
         moved = {**FIELDS, "PR_TITLE": "TitleBody", "PR_BODY": " text"}
         self.assertNotEqual(review_key.review_key(moved), review_key.review_key(FIELDS))
 
+    def test_key_pins_canonical_serialization(self):
+        # Written by hand, not built by review_key. Any change to the field
+        # order, separators, or encoding invalidates every cached check run,
+        # so it must fail here first.
+        canonical = (
+            '["euler","quality","' + "a" * 40 + '","' + "b" * 40 + '","' + "c" * 40 + '",'
+            '"Title","Body text","","","","","true"]'
+        )
+        expected = "review-v1:" + hashlib.sha256(canonical.encode("ascii")).hexdigest()
+        self.assertEqual(review_key.review_key(FIELDS), expected)
+
     def test_key_lacks_pr_text(self):
         key = review_key.review_key({**FIELDS, "PR_TITLE": "secret-looking title"})
         self.assertNotIn("secret", key)
@@ -97,7 +109,9 @@ class CliTest(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(completed.returncode, 0, completed.stderr)
-            self.assertEqual(output.read_text(encoding="utf-8"), f"key={review_key.review_key(FIELDS)}\n")
+            written = output.read_text(encoding="utf-8")
+        self.assertRegex(written, r"\Akey=review-v1:[0-9a-f]{64}\n\Z")
+        self.assertEqual(written, f"key={review_key.review_key(FIELDS)}\n")
 
     def test_cli_without_a_field_fails(self):
         environment = {key: value for key, value in os.environ.items() if key not in FIELDS}

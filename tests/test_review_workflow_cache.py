@@ -26,6 +26,35 @@ def _named(job: str) -> dict[str, dict]:
     return {step["name"]: step for step in _steps(job)}
 
 
+def _code_lines(script: str) -> str:
+    """Return the script without full-line // comments, so comment edits never shift a check."""
+    return "\n".join(line for line in script.splitlines() if not line.strip().startswith("//"))
+
+
+def _braced_block(code: str, opener: str) -> str:
+    """Return the text between the brace that ends opener and its matching close brace."""
+    start = code.index(opener) + len(opener)
+    depth = 1
+    for index in range(start, len(code)):
+        if code[index] == "{":
+            depth += 1
+        elif code[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return code[start:index]
+    raise AssertionError(f"unbalanced block after {opener!r}")
+
+
+def _find_predicate_terms(code: str) -> set[str]:
+    """Return the && conjuncts of the runs.find((run) => ...) predicate."""
+    start = code.index("runs.find((run) =>") + len("runs.find((run) =>")
+    end = code.index(");", start)
+    predicate = " ".join(code[start:end].split())
+    if "||" in predicate:
+        raise AssertionError(f"lookup predicate contains a disjunction: {predicate}")
+    return {term.strip() for term in predicate.split("&&")}
+
+
 class CacheWiringTest(unittest.TestCase):
     """Both review jobs compute the key and look up an earlier check run first."""
 
@@ -52,12 +81,22 @@ class CacheWiringTest(unittest.TestCase):
     def test_lookup_matches_status_key(self):
         step = _named("review")["Find an earlier review"]
         self.assertEqual(step["id"], "cached")
-        script = step["with"]["script"]
-        for fragment in ("listForRef", 'filter: "all"', '"github-actions"', 'status === "completed"',
-                         "external_id === process.env.REVIEW_KEY", 'run.conclusion === "failure"',
-                         'core.setOutput("hit"', 'core.setOutput("conclusion"'):
-            with self.subTest(fragment=fragment):
-                self.assertIn(fragment, script)
+        code = _code_lines(step["with"]["script"])
+        self.assertIn("github.rest.checks.listForRef", code)
+        self.assertIn('filter: "all"', code)
+        # Every condition must hold for a reuse. A dropped or loosened term
+        # changes this set.
+        self.assertEqual(
+            _find_predicate_terms(code),
+            {
+                'run.app?.slug === "github-actions"',
+                'run.status === "completed"',
+                "run.external_id === process.env.REVIEW_KEY",
+                'run.conclusion === "failure"',
+            },
+        )
+        self.assertIn('core.setOutput("hit", match ? "true" : "false");', code)
+        self.assertIn('core.setOutput("conclusion", match ? match.conclusion : "");', code)
         self.assertEqual(step["env"]["REVIEW_KEY"], "${{ steps.key.outputs.key }}")
 
     def test_lookup_never_reuses_passing_conclusion(self):
@@ -81,9 +120,16 @@ class CacheWiringTest(unittest.TestCase):
         self.assertEqual(step["env"]["REVIEW_KEY"], "${{ steps.key.outputs.key }}")
 
     def test_failure_check_lacks_key(self):
-        script = _named("review")["Publish check run"]["with"]["script"]
-        failure = script[script.index("Review failed before a verdict") - 300:]
-        self.assertNotIn("external_id", failure[:400])
+        code = _code_lines(_named("review")["Publish check run"]["with"]["script"])
+        rendered_branch = _braced_block(code, "if (fs.existsSync(path)) {")
+        failure_branch = _braced_block(code, "} else {")
+        create_call = code[code.index("github.rest.checks.create(") :]
+        self.assertIn("external_id: process.env.REVIEW_KEY", rendered_branch)
+        self.assertIn('conclusion: "failure"', failure_branch)
+        self.assertNotIn("external_id", failure_branch)
+        # The create call spreads the branch request and adds no key itself.
+        self.assertIn("...request", create_call)
+        self.assertNotIn("external_id", create_call)
 
     def test_gate_step_fails_reused_failure(self):
         step = _named("review")["Fail on a gating verdict"]
