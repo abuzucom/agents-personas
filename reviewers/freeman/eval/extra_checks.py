@@ -211,20 +211,29 @@ def _route_targets(response: str) -> set[str]:
     return targets
 
 
-def _routes_grade(expected: dict, response: str) -> tuple[str, bool, str]:
-    """Grade that each out_of_scope persona has its own `Out of scope:` line."""
-    targets = _route_targets(response)
-    missing = [item for item in expected["out_of_scope"] if item.casefold() not in targets]
-    detail = f"no Out of scope line names exactly {', '.join(missing)}" if missing else "routes named"
-    return ("freeman routes", not missing, detail)
+def _routes_grade(expected: dict, targets: set[str]) -> tuple[str, bool, str]:
+    """Grade the routes: each expected persona has its own line, and every route names a known persona.
+
+    A known extra route passes. A reply can route a real defect the case
+    does not list.
+    """
+    missing = [item for item in expected.get("out_of_scope", []) if item.casefold() not in targets]
+    unknown = sorted(targets - ROUTES)
+    problems = []
+    if missing:
+        problems.append(f"no Out of scope line names exactly {', '.join(missing)}")
+    if unknown:
+        problems.append(f"Out of scope line names unknown persona {', '.join(unknown)}")
+    return ("freeman routes", not problems, "; ".join(problems) or "routes named")
 
 
 def grade_response(case: dict, response: str) -> list[tuple[str, bool, str]]:
     """Return the Freeman grades beyond the engine verdict and JSON syntax grades."""
     expected = case["expected"]
     grades = []
-    if expected.get("out_of_scope"):
-        grades.append(_routes_grade(expected, response))
+    targets = _route_targets(response)
+    if expected.get("out_of_scope") or targets:
+        grades.append(_routes_grade(expected, targets))
     if not expected.get("expect_json"):
         return grades
     payload, detail = json_companion(response)

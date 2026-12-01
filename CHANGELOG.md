@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.3.3] (2026-12-01)
+## [1.3.4] (2026-12-01)
 
 ### Added
 - Add `grade_response` and `build_model_input` to the Freeman eval
@@ -52,7 +52,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Register temporary directory cleanup through `addCleanup` in two test
   fixtures.
 - Fail the Freeman check grades on a finding without a string check. Match
-  each `Out of scope:` line to exactly one persona token.
+  each `Out of scope:` line to exactly one persona token. Fail the route
+  grade on a route to an unknown persona.
 - Fail the Freeman and Adorno grades on a companion without a findings
   list. The check repeats the `json_companion` contract inside each grader.
 
