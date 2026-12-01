@@ -82,7 +82,11 @@ def grade_response(case: dict, response: str) -> list[tuple[str, bool, str]]:
     payload, detail = json_companion(response)
     if payload is None:
         return [("adorno classes", False, detail)]
-    findings = payload["findings"]
+    # json_companion already requires a findings list. The grader checks it
+    # again, so a change in that contract fails the grade and never raises.
+    findings = payload.get("findings")
+    if not isinstance(findings, list):
+        return [("adorno classes", False, "VERDICT_JSON carries no findings list")]
     if not all(isinstance(item, dict) and isinstance(item.get("class"), str) for item in findings):
         return [("adorno classes", False, "VERDICT_JSON carries a finding without a string class")]
     reported = {item["class"] for item in findings}

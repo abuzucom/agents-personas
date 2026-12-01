@@ -230,7 +230,11 @@ def grade_response(case: dict, response: str) -> list[tuple[str, bool, str]]:
     payload, detail = json_companion(response)
     if payload is None:
         return [*grades, ("freeman checks", False, detail)]
-    findings = payload["findings"]
+    # json_companion already requires a findings list. The grader checks it
+    # again, so a change in that contract fails the grade and never raises.
+    findings = payload.get("findings")
+    if not isinstance(findings, list):
+        return [*grades, ("freeman checks", False, "VERDICT_JSON carries no findings list")]
     grades.append(_checks_grade(expected, findings))
     if expected.get("high_checks"):
         grades.append(_high_checks_grade(expected, findings))
