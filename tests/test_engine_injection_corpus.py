@@ -25,7 +25,10 @@ def _load(name: str):
     return module
 
 
-envelope = _load("envelope")
+from tests import engine_loader
+
+with engine_loader.isolated_imports():
+    envelope = _load("envelope")
 
 
 def _cases() -> list[dict]:

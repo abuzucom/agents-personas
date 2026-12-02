@@ -21,7 +21,10 @@ def _load_reviewers():
     return module
 
 
-reviewers = _load_reviewers()
+from tests import engine_loader
+
+with engine_loader.isolated_imports():
+    reviewers = _load_reviewers()
 
 
 class PromptAliasTest(unittest.TestCase):

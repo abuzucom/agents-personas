@@ -27,9 +27,12 @@ def _load(name: str):
     return module
 
 
-reviewers = _load("reviewers")
-envelope = _load("envelope")
-run_review = _load("run_review")
+from tests import engine_loader
+
+with engine_loader.isolated_imports():
+    reviewers = _load("reviewers")
+    envelope = _load("envelope")
+    run_review = _load("run_review")
 
 OPTIONS = {
     "regimes": {"type": "string", "default": "undeclared", "trusted": True},

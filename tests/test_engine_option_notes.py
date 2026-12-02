@@ -27,9 +27,12 @@ def _load(name: str):
     return module
 
 
-reviewers = _load("reviewers")
-review_output = _load("review_output")
-run_review = _load("run_review")
+from tests import engine_loader
+
+with engine_loader.isolated_imports():
+    reviewers = _load("reviewers")
+    review_output = _load("review_output")
+    run_review = _load("run_review")
 
 BASELINE_NOTE = "Scope: baseline. Regime-specific issues may exist that this run did not check."
 OPTIONS = {

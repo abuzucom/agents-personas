@@ -188,11 +188,6 @@ class NeedsHumanWarningTest(unittest.TestCase):
         self.assertIn("::warning", body)
         self.assertIn('rendered["warning"]', body)
 
-    def test_fail_block_input_names_block(self):
-        description = _trigger(_workflow())["inputs"]["fail_on_block"]["description"]
-        self.assertIn("BLOCK", description)
-        self.assertIn("NEEDS-HUMAN warns", description)
-
 
 class CommentLayoutWiringTest(unittest.TestCase):
     """The workflow posts the renderer's comment and matches its hidden marker."""

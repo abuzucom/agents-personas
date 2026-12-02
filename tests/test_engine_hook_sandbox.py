@@ -41,8 +41,11 @@ def _load(name: str):
     return module
 
 
-sandbox = _load("sandbox")
-run_review = _load("run_review")
+from tests import engine_loader
+
+with engine_loader.isolated_imports():
+    sandbox = _load("sandbox")
+    run_review = _load("run_review")
 
 
 def _git(repo: Path, *args: str) -> str:

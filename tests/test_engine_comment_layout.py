@@ -22,7 +22,10 @@ def _load(name: str):
     return module
 
 
-output = _load("review_output")
+from tests import engine_loader
+
+with engine_loader.isolated_imports():
+    output = _load("review_output")
 
 
 def _result(**changes) -> dict:

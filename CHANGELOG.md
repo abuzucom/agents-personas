@@ -14,14 +14,34 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.3.5] (2026-12-02)
+## [1.3.7] (2026-12-02)
+
+### Added
+- Add `tests/engine_loader.py`. A test file loads its engine and persona
+  modules inside `isolated_imports`. The block restores `sys.modules` and
+  `sys.path` after the load. Standard library modules stay registered.
+  A saved module the block deleted or replaced comes back. A module that
+  raises during `load_module` leaves no registration.
+- Add `tests/test_priority_shard_inventory.py`. Each
+  `PRIORITY_TEST_SHARDS` entry must name an existing test class.
 
 ### Changed
+- Load the engine and Euler script modules in 29 test files through
+  `isolated_imports`. One test process no longer shares module globals
+  across test files.
+- Check the rendered NEEDS-HUMAN warning for command characters in place
+  of the template constant.
 - Format six `tests/test_review_workflow*.py` files to the `ruff format`
   layout. The change only moves code. No assertion changes.
 - Add `tests/test_review_workflow*.py` and `tests/test_persona_*.py` to
   `LINT_TESTS`. `make lint-code` now checks the review workflow and
   persona caller tests.
+
+### Removed
+- Remove `test_fail_block_input_names_block`. The test checked the
+  wording of a workflow input description.
+- Remove the two absent `test_check_conflict_markers.py` classes from
+  `PRIORITY_TEST_SHARDS`.
 
 ## [1.3.4] (2026-12-01)
 

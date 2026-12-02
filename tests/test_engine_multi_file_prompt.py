@@ -25,8 +25,11 @@ def _load(name: str):
     return module
 
 
-reviewers = _load("reviewers")
-render_context = _load("render_context")
+from tests import engine_loader
+
+with engine_loader.isolated_imports():
+    reviewers = _load("reviewers")
+    render_context = _load("render_context")
 
 
 class PromptListTest(unittest.TestCase):

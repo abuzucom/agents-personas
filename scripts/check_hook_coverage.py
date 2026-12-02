@@ -56,8 +56,6 @@ PRIORITY_TEST_SHARDS = (
     "test_enforce_branch_name.py::PreToolUseTest",
     "test_check_commit_message.py::MergeCommitTest",
     "test_enforce_git_identity.py::CommitRangeTest",
-    "test_check_conflict_markers.py::SecurityHardeningTest",
-    "test_check_conflict_markers.py::SparseCheckoutTest",
     "test_branch_review_regressions.py::BranchReviewTest",
     "test_check_changelog_daily_entries.py::ProcessTimezoneTest",
     "test_branch_validation_contexts.py::BranchContextTest",
