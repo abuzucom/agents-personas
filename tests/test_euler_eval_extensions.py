@@ -26,8 +26,11 @@ def _load(name: str):
     return module
 
 
-reviewers = _load("reviewers")
-run_eval = _load("run_eval")
+from tests import engine_loader
+
+with engine_loader.isolated_imports():
+    reviewers = _load("reviewers")
+    run_eval = _load("run_eval")
 extension = run_eval.load_extension(PERSONA_DIR)
 MANIFEST = reviewers.read_manifest(PERSONA_DIR)
 

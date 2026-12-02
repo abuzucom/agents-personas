@@ -27,8 +27,11 @@ def _load(name: str):
     return module
 
 
-envelope = _load("envelope")
-builder = _load("build_pr_case")
+from tests import engine_loader
+
+with engine_loader.isolated_imports():
+    envelope = _load("envelope")
+    builder = _load("build_pr_case")
 
 GIT_ENV = {
     **os.environ,

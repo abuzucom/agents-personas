@@ -17,7 +17,10 @@ def _load(name: str):
     return module
 
 
-envelope = _load("envelope")
+from tests import engine_loader
+
+with engine_loader.isolated_imports():
+    envelope = _load("envelope")
 
 
 def _build(title="Fix parser", body="Body text.", files=None, metadata=None) -> dict:

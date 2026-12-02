@@ -11,11 +11,13 @@ from pathlib import Path
 
 # Ported from abuzucom/euler at 9488a8c. REPO_ROOT names the euler persona directory.
 REPO_ROOT = Path(__file__).resolve().parent.parent / "reviewers" / "euler"
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
+from tests import engine_loader
 
-import review_envelope  # resolved through the path set above
+with engine_loader.isolated_imports():
+    sys.path.insert(0, str(REPO_ROOT / "scripts"))
+    import review_envelope  # resolved through the path set above
 
-import quality_reply as checker  # resolved through the path set above
+    import quality_reply as checker  # resolved through the path set above
 
 POLICY = REPO_ROOT / "QUALITY.md"
 

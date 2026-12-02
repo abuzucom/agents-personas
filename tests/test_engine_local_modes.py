@@ -18,7 +18,10 @@ def _load(name: str):
     return module
 
 
-reviewers = _load("reviewers")
+from tests import engine_loader
+
+with engine_loader.isolated_imports():
+    reviewers = _load("reviewers")
 
 REVIEW_MODE = {"prompt": "AUDIT.md", "review": True, "default": True, "json_mode": "PR"}
 FILE_MODE = {
