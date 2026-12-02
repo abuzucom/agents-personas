@@ -14,6 +14,15 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.5] (2026-12-02)
+
+### Changed
+- Format six `tests/test_review_workflow*.py` files to the `ruff format`
+  layout. The change only moves code. No assertion changes.
+- Add `tests/test_review_workflow*.py` and `tests/test_persona_*.py` to
+  `LINT_TESTS`. `make lint-code` now checks the review workflow and
+  persona caller tests.
+
 ## [1.3.4] (2026-12-01)
 
 ### Added

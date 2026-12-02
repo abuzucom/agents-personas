@@ -1,4 +1,5 @@
 """Test the paths input wiring in .github/workflows/review.yml."""
+
 import unittest
 from pathlib import Path
 
