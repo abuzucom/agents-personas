@@ -5,6 +5,7 @@ in scope. These checks pin the properties that keep that safe: exact action
 pins, no persisted checkout credential, no checkout of the pull request
 head, a secret-free fork path, and no expression expansion inside scripts.
 """
+
 import re
 import subprocess
 import sys
@@ -24,9 +25,21 @@ APPROVED_PINS = {
 }
 REQUIRED_INPUTS = {"personas_ref", "persona"}
 OPTIONAL_INPUTS = {
-    "modes", "pr_number", "base_sha", "head_sha", "head_repo_url", "head_repo_full_name",
-    "model_call_command", "pr_comment", "fail_on_block", "fork_review", "max_chunks",
-    "max_envelope_bytes", "paths", "persona_options", "same_repository_only",
+    "modes",
+    "pr_number",
+    "base_sha",
+    "head_sha",
+    "head_repo_url",
+    "head_repo_full_name",
+    "model_call_command",
+    "pr_comment",
+    "fail_on_block",
+    "fork_review",
+    "max_chunks",
+    "max_envelope_bytes",
+    "paths",
+    "persona_options",
+    "same_repository_only",
 }
 REVIEW_JOBS = ("review", "fork-review")
 EXPRESSION = re.compile(r"\$\{\{")
@@ -81,8 +94,13 @@ class PinTest(unittest.TestCase):
                 self.assertEqual(sha, APPROVED_PINS[action])
 
     def test_repository_pin_checker_passes(self):
-        result = subprocess.run([sys.executable, str(REPO_ROOT / "scripts" / "check_action_pins.py")],
-                                cwd=REPO_ROOT, capture_output=True, text=True, check=False)
+        result = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "scripts" / "check_action_pins.py")],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
@@ -90,8 +108,9 @@ class CheckoutTest(unittest.TestCase):
     """No checkout persists a credential or checks out the pull request head."""
 
     def checkouts(self):
-        return [(job, step) for job, step in _steps(_workflow())
-                if step.get("uses", "").startswith("actions/checkout@")]
+        return [
+            (job, step) for job, step in _steps(_workflow()) if step.get("uses", "").startswith("actions/checkout@")
+        ]
 
     def test_every_checkout_disables_credential_persistence(self):
         for job_name, step in self.checkouts():
@@ -107,7 +126,11 @@ class CheckoutTest(unittest.TestCase):
     def test_persist_credentials_checker_passes(self):
         result = subprocess.run(
             [sys.executable, str(REPO_ROOT / "scripts" / "check_persist_credentials.py"), str(WORKFLOW_PATH)],
-            cwd=REPO_ROOT, capture_output=True, text=True, check=False)
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 

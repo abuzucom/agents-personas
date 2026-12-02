@@ -4,6 +4,7 @@ A pull_request_target caller relies on engine properties alone. These checks
 fail when a later engine change checks out the pull request head, widens the
 provider key scope, or drops the same_repository_only guard.
 """
+
 import re
 import unittest
 from pathlib import Path
@@ -13,14 +14,17 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 ENGINE_PATH = WORKFLOWS / "review.yml"
-WRAPPER_PATHS = tuple(WORKFLOWS / name for name in (
-    "adorno-ui-review.yml",
-    "euler-quality-review.yml",
-    "foucault-security-review.yml",
-    "freeman-tests-review.yml",
-    "generay-time-review.yml",
-    "havel-privacy-review.yml",
-))
+WRAPPER_PATHS = tuple(
+    WORKFLOWS / name
+    for name in (
+        "adorno-ui-review.yml",
+        "euler-quality-review.yml",
+        "foucault-security-review.yml",
+        "freeman-tests-review.yml",
+        "generay-time-review.yml",
+        "havel-privacy-review.yml",
+    )
+)
 GUARD_INPUT = "same_repository_only"
 GUARD_ENV = "INPUT_SAME_REPOSITORY_ONLY"
 KEY_STEP = "Run review"
@@ -68,8 +72,11 @@ class GuardResolveTest(unittest.TestCase):
 
     def test_resolve_throws_on_fork(self):
         script = _resolve_step(_load(ENGINE_PATH))["with"]["script"]
-        guard = re.search(r"if \(env\.INPUT_SAME_REPOSITORY_ONLY === \"true\" && !sameRepository\) \{\s*"
-                          r"throw new Error\(", script)
+        guard = re.search(
+            r"if \(env\.INPUT_SAME_REPOSITORY_ONLY === \"true\" && !sameRepository\) \{\s*"
+            r"throw new Error\(",
+            script,
+        )
         self.assertIsNotNone(guard, "the resolve script must throw on a fork head under the guard")
         # The guard runs before the job publishes any output.
         self.assertLess(guard.start(), script.index("core.setOutput("))

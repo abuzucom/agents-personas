@@ -35,7 +35,8 @@ test:
 # eval cases hold planted defects. Every tool skips those cases.
 LINT_TESTS = $(wildcard tests/test_engine_*.py tests/test_euler_*.py tests/test_foucault_*.py \
 	tests/test_generay_*.py tests/test_adorno_*.py tests/test_havel_*.py tests/test_freeman_*.py \
-	tests/test_scan_request_label.py tests/test_release_personas_*.py)
+	tests/test_scan_request_label.py tests/test_release_personas_*.py tests/test_review_workflow*.py \
+	tests/test_persona_*.py)
 RUFF_PATHS = engine reviewers tools/release_personas.py $(LINT_TESTS)
 RUFF_EXCLUDE = --force-exclude --extend-exclude 'reviewers/*/eval/cases'
 MYPY_PERSONAS = foucault euler generay adorno havel freeman

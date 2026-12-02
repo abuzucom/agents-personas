@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.3.6] (2026-12-02)
+## [1.3.7] (2026-12-02)
 
 ### Added
 - Add `tests/engine_loader.py`. A test file loads its engine and persona
@@ -31,6 +31,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   across test files.
 - Check the rendered NEEDS-HUMAN warning for command characters in place
   of the template constant.
+- Format six `tests/test_review_workflow*.py` files to the `ruff format`
+  layout. The change only moves code. No assertion changes.
+- Add `tests/test_review_workflow*.py` and `tests/test_persona_*.py` to
+  `LINT_TESTS`. `make lint-code` now checks the review workflow and
+  persona caller tests.
 
 ### Removed
 - Remove `test_fail_block_input_names_block`. The test checked the

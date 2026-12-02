@@ -4,6 +4,7 @@ The review jobs run on a pinned Ubuntu image, install the pinned bubblewrap,
 and require the sandbox in both stage steps. A missing sandbox then fails
 the run closed.
 """
+
 import unittest
 from pathlib import Path
 
@@ -50,7 +51,7 @@ class SandboxWiringTest(unittest.TestCase):
 
     def test_no_step_turns_sandbox_off(self):
         self.assertNotIn("PERSONAS_REQUIRE_SANDBOX: off", WORKFLOW_PATH.read_text(encoding="utf-8"))
-        self.assertNotIn("PERSONAS_REQUIRE_SANDBOX: \"off\"", WORKFLOW_PATH.read_text(encoding="utf-8"))
+        self.assertNotIn('PERSONAS_REQUIRE_SANDBOX: "off"', WORKFLOW_PATH.read_text(encoding="utf-8"))
 
 
 SANDBOX_CHECK_PATH = WORKFLOW_PATH.with_name("sandbox-check.yml")
@@ -94,16 +95,25 @@ class AppArmorProfileTest(unittest.TestCase):
         self.assertIn("profile bwrap /usr/bin/bwrap flags=(unconfined) {", text)
         self.assertIn("  userns,", text)
         rules = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith("#")]
-        self.assertEqual(rules, ["abi <abi/4.0>,", "include <tunables/global>",
-                                 "profile bwrap /usr/bin/bwrap flags=(unconfined) {", "userns,",
-                                 "include if exists <local/bwrap>", "}"])
+        self.assertEqual(
+            rules,
+            [
+                "abi <abi/4.0>,",
+                "include <tunables/global>",
+                "profile bwrap /usr/bin/bwrap flags=(unconfined) {",
+                "userns,",
+                "include if exists <local/bwrap>",
+                "}",
+            ],
+        )
 
     def test_review_jobs_load_profile(self):
         for job in REVIEW_JOBS:
             install = next(step for step in _steps(job) if step["name"] == "Install bubblewrap")
             with self.subTest(job=job):
-                self.assertIn("sudo install -m 0644 .agents-personas/engine/apparmor/bwrap /etc/apparmor.d/bwrap",
-                              install["run"])
+                self.assertIn(
+                    "sudo install -m 0644 .agents-personas/engine/apparmor/bwrap /etc/apparmor.d/bwrap", install["run"]
+                )
                 self.assertIn(PROFILE_LOAD, install["run"])
 
     def test_sandbox_check_loads_repository_profile(self):

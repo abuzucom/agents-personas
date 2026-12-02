@@ -6,6 +6,7 @@ the job reuses that conclusion and skips every step that fetches the head,
 builds the case, or calls the model. A published check run carries the key
 in its external_id.
 """
+
 import unittest
 from pathlib import Path
 
@@ -14,8 +15,13 @@ import yaml
 WORKFLOW_PATH = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "review.yml"
 REVIEW_JOBS = ("review", "fork-review")
 HIT = "steps.cached.outputs.hit != 'true'"
-SKIPPED_ON_HIT = ("Fetch pull request head object", "Install bubblewrap", "Build review case", "Run review",
-                  "Publish check run")
+SKIPPED_ON_HIT = (
+    "Fetch pull request head object",
+    "Install bubblewrap",
+    "Build review case",
+    "Run review",
+    "Publish check run",
+)
 
 
 def _steps(job: str) -> list[dict]:
@@ -70,9 +76,23 @@ class CacheWiringTest(unittest.TestCase):
         step = _named("review")["Compute review key"]
         self.assertEqual(step["id"], "key")
         self.assertIn("engine/review_key.py", step["run"])
-        self.assertEqual(set(step["env"]), {"PERSONA", "MODE", "HEAD_SHA", "BASE_SHA", "PERSONAS_REF", "PR_TITLE",
-                                            "PR_BODY", "PERSONA_OPTIONS", "MAX_CHUNKS", "MAX_ENVELOPE_BYTES",
-                                            "MODEL_CALL_COMMAND", "FAIL_ON_BLOCK"})
+        self.assertEqual(
+            set(step["env"]),
+            {
+                "PERSONA",
+                "MODE",
+                "HEAD_SHA",
+                "BASE_SHA",
+                "PERSONAS_REF",
+                "PR_TITLE",
+                "PR_BODY",
+                "PERSONA_OPTIONS",
+                "MAX_CHUNKS",
+                "MAX_ENVELOPE_BYTES",
+                "MODEL_CALL_COMMAND",
+                "FAIL_ON_BLOCK",
+            },
+        )
         self.assertEqual(step["env"]["PERSONAS_REF"], "${{ inputs.personas_ref }}")
         self.assertEqual(step["env"]["MODEL_CALL_COMMAND"], "${{ inputs.model_call_command }}")
         self.assertEqual(step["env"]["FAIL_ON_BLOCK"], "${{ inputs.fail_on_block }}")
