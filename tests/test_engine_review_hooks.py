@@ -86,10 +86,13 @@ def _load(name: str):
     return module
 
 
-envelope = _load("envelope")
-builder = _load("build_pr_case")
-persona_hooks = _load("persona_hooks")
-run_review = _load("run_review")
+from tests import engine_loader
+
+with engine_loader.isolated_imports():
+    envelope = _load("envelope")
+    builder = _load("build_pr_case")
+    persona_hooks = _load("persona_hooks")
+    run_review = _load("run_review")
 
 
 def _git(repo: Path, *args: str) -> str:

@@ -13,10 +13,12 @@ import unittest
 from pathlib import Path
 
 PERSONA_DIR = Path(__file__).resolve().parent.parent / "reviewers" / "euler"
-sys.path.insert(0, str(PERSONA_DIR / "scripts"))
+from tests import engine_loader
 
-import quality_reply as checker  # resolved through the path set above
-import review_envelope  # resolved through the path set above
+with engine_loader.isolated_imports():
+    sys.path.insert(0, str(PERSONA_DIR / "scripts"))
+    import quality_reply as checker  # resolved through the path set above
+    import review_envelope  # resolved through the path set above
 
 CLASSES = checker.load_classes(PERSONA_DIR / "QUALITY.md")
 PATCH = "--- a/app.py\n+++ b/app.py\n@@ -10,3 +10,4 @@ def handler():\n ctx\n+new\n ctx\n ctx\n"

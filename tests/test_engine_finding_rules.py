@@ -18,8 +18,11 @@ def _load(name: str):
     return module
 
 
-reviewers = _load("reviewers")
-validator = _load("check_review_response")
+from tests import engine_loader
+
+with engine_loader.isolated_imports():
+    reviewers = _load("reviewers")
+    validator = _load("check_review_response")
 
 FOUCAULT_RULES = {
     "keys": ["severity", "class", "file", "line", "title"],

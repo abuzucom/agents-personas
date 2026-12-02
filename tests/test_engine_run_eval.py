@@ -22,9 +22,12 @@ def _load(name: str):
     return module
 
 
-reviewers = _load("reviewers")
-validator = _load("check_review_response")
-run_eval = _load("run_eval")
+from tests import engine_loader
+
+with engine_loader.isolated_imports():
+    reviewers = _load("reviewers")
+    validator = _load("check_review_response")
+    run_eval = _load("run_eval")
 
 REVIEW_MODE = {"prompt": "PROMPT.md", "review": True, "default": True, "json_mode": "PR"}
 FILE_MODE = {

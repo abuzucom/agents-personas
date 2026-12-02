@@ -26,8 +26,11 @@ def _load(name: str):
     return module
 
 
-envelope = _load("envelope")
-persona_hooks = _load("persona_hooks")
+from tests import engine_loader
+
+with engine_loader.isolated_imports():
+    envelope = _load("envelope")
+    persona_hooks = _load("persona_hooks")
 euler_hooks = persona_hooks.load_review_hooks(REPO_ROOT / "reviewers" / "euler")
 
 

@@ -20,7 +20,10 @@ def _load(name: str):
     return module
 
 
-output = _load("review_output")
+from tests import engine_loader
+
+with engine_loader.isolated_imports():
+    output = _load("review_output")
 
 
 def _result(**changes) -> dict:
@@ -101,8 +104,13 @@ class WarningTest(unittest.TestCase):
                 self.assertEqual(output.render(_result(verdict=verdict), fail_on_block=True)["warning"], "")
 
     def test_warning_lacks_command_characters(self):
-        self.assertNotIn("::", output.NEEDS_HUMAN_WARNING)
-        self.assertNotIn("\n", output.NEEDS_HUMAN_WARNING)
+        # The workflow prints the warning after ::warning::. A "::" or a
+        # line break in the rendered text would start a second command.
+        rendered = output.render(_result(verdict="NEEDS-HUMAN", findings=[]), fail_on_block=True)["warning"]
+        self.assertTrue(rendered)
+        self.assertNotIn("::", rendered)
+        self.assertNotIn("\n", rendered)
+        self.assertNotIn("\r", rendered)
 
 
 class RenderTest(unittest.TestCase):

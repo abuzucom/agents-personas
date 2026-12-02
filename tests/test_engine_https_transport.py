@@ -24,7 +24,10 @@ def _load():
     return module
 
 
-call_model = _load()
+from tests import engine_loader
+
+with engine_loader.isolated_imports():
+    call_model = _load()
 PROXY_TARGET = ("api.example.test", 443)
 
 

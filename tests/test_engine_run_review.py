@@ -53,7 +53,10 @@ def _load(name: str):
     return module
 
 
-run_review = _load("run_review")
+from tests import engine_loader
+
+with engine_loader.isolated_imports():
+    run_review = _load("run_review")
 
 
 def _reply(verdict: str, findings=None, mode: str = "PR") -> str:

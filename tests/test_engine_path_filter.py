@@ -20,7 +20,10 @@ def _load(name: str):
     return module
 
 
-path_filter = _load("path_filter")
+from tests import engine_loader
+
+with engine_loader.isolated_imports():
+    path_filter = _load("path_filter")
 
 
 class PatternParsingTest(unittest.TestCase):
