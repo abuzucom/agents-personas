@@ -30,14 +30,17 @@ def is_repository_module(module: object) -> bool:
 
 
 def _restore_modules(saved_modules: dict[str, ModuleType]) -> None:
-    """Drop or restore every repository module registered after the snapshot."""
-    changed = [name for name, module in list(sys.modules.items()) if saved_modules.get(name) is not module]
-    for name in changed:
-        if not is_repository_module(sys.modules[name]):
-            continue
-        if name in saved_modules:
-            sys.modules[name] = saved_modules[name]
-        else:
+    """Put back every saved module and drop each repository module the block added.
+
+    A saved name the block deleted or replaced gets its saved module back. A
+    new name stays only when it names a module outside the repository.
+    """
+    for name, module in saved_modules.items():
+        if sys.modules.get(name) is not module:
+            sys.modules[name] = module
+    added = [name for name in list(sys.modules) if name not in saved_modules]
+    for name in added:
+        if is_repository_module(sys.modules[name]):
             del sys.modules[name]
 
 
@@ -59,6 +62,15 @@ def load_module(name: str, path: Path) -> ModuleType:
     if spec is None or spec.loader is None:
         raise ImportError(f"cannot load {name} from {path}. Check that the file exists.")
     module = importlib.util.module_from_spec(spec)
+    previous = sys.modules.get(name)
     sys.modules[name] = module
-    spec.loader.exec_module(module)
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        # A partly executed module must not stay visible to later imports.
+        if previous is None:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = previous
+        raise
     return module
