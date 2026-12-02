@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.3.7] (2026-12-02)
+## [1.3.8] (2026-12-02)
 
 ### Added
 - Add `tests/engine_loader.py`. A test file loads its engine and persona
@@ -42,6 +42,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   wording of a workflow input description.
 - Remove the two absent `test_check_conflict_markers.py` classes from
   `PRIORITY_TEST_SHARDS`.
+
+### Fixed
+- Close each hook file that `test_every_recorded_function_still_exists`
+  reads. The test left ten hook files open. Each open file raised one
+  `ResourceWarning`. `tests/test_hook_coverage_file_handles.py` records
+  every `ResourceWarning` from that test and fails on any.
 
 ## [1.3.4] (2026-12-01)
 
