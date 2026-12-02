@@ -46,7 +46,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Fixed
 - Close each hook file that `test_every_recorded_function_still_exists`
   reads. The test left ten hook files open. Each open file raised one
-  `ResourceWarning`.
+  `ResourceWarning`. `tests/test_hook_coverage_file_handles.py` records
+  every `ResourceWarning` from that test and fails on any.
 
 ## [1.3.4] (2026-12-01)
 
