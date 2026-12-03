@@ -73,6 +73,23 @@ skips pull requests that change only the root changelog or README:
         !README.md
 ```
 
+### New personas in the abuzucom organization
+
+A repository in the `abuzucom` organization MUST adopt every new persona at
+each pin bump. A change to the pins alone does not satisfy this rule.
+
+- Compare `reviewers/` at the old pin and the new pin. Each directory at the
+  new pin that the old pin lacks holds a new persona. `reviewers/_template/`
+  holds no persona.
+- In the pin-bump pull request, add one job per new persona to the label
+  caller `.github/workflows/persona-review-labels.yml`.
+- Model the job on the existing label caller jobs. The job calls the persona
+  wrapper from the Personas table at the new pin. Its `if:` line names the
+  `<persona>-scan-requested` label.
+- Set the inputs that the persona README documents.
+- Keep the new check optional in branch protection.
+- No CI check enforces this rule. The pin-bump reviewer verifies it.
+
 ### Required-check caveat
 
 A `workflow_run` caller posts its check on the pull request head SHA after CI
@@ -91,8 +108,11 @@ that caller stops each pull request without the label from merging.
 ### Trust boundary for pull_request_target callers
 
 A `pull_request_target` caller runs with the base repository token and the
-provider secret. `examples/label-caller.yml` uses that trigger. The engine
-keeps these properties:
+provider secret. `examples/label-caller.yml` uses that trigger. GitHub blocks
+that trigger in public repositories by default.
+[`actions-event-policy.md`](actions-event-policy.md) allows it
+for the label caller and the stop notice only. The engine keeps these
+properties:
 
 - The review job checks out the caller base commit and the engine only. Both
   checkouts set `persist-credentials: false`.
