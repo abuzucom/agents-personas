@@ -69,12 +69,32 @@ side.
   a maintainer adds a `<persona>-scan-requested` label.
 - [`docs/migration.md`](docs/migration.md) maps the inputs of each old
   persona workflow to its wrapper.
+- [`docs/actions-event-policy.md`](docs/actions-event-policy.md)
+  allows the label caller and the stop notice to run where GitHub blocks
+  `pull_request_target`. Public repositories carry that block by default.
 
 This repository reviews its own pull requests with the six `*-review-pr.yml`
 callers. foucault and euler run after the Convention Sync Check. Freeman runs
 after the Convention Sync Check on pull requests that change a test path.
 adorno, generay, and havel run only under the matching scan label. The
 `freeman-scan-requested` label runs Freeman on any pull request.
+
+### New personas in the abuzucom organization
+
+A repository in the `abuzucom` organization MUST adopt every new persona at
+each pin bump. A change to the pins alone does not satisfy this rule.
+
+- Compare `reviewers/` at the old pin and the new pin. Each directory at the
+  new pin that the old pin lacks holds a new persona. `reviewers/_template/`
+  holds no persona.
+- In the pin-bump pull request, add one job per new persona to the label
+  caller `.github/workflows/persona-review-labels.yml`.
+- Model the job on the existing label caller jobs. The job calls the persona
+  wrapper from the Personas table at the new pin. Its `if:` line names the
+  `<persona>-scan-requested` label.
+- Set the inputs that the persona README documents.
+- Keep the new check optional in branch protection.
+- No CI check enforces this rule. The pin-bump reviewer verifies it.
 
 ## Tagged versions
 
@@ -116,7 +136,7 @@ adorno, generay, and havel run only under the matching scan label. The
 | `.github/workflows/` | The engine workflow, the persona wrappers, and this repository's callers. |
 | `examples/` | Caller files for an adopting repository. |
 | `prompts/` | Standalone review prompts. Each bullet in `vibe-check.md` pastes into a model as one prompt. |
-| `docs/` | The migration guide and the consolidation plan. |
+| `docs/` | The migration guide, the `pull_request_target` policy guide, and the consolidation plan. |
 | `tests/` | Engine, persona, workflow, and policy tests. |
 | `scripts/`, `hooks/` | Repository policy checks and agent gates from `abuzucom/agents`. |
 | `tools/release_personas.py` | Tag checks, the source archive, checksums, and notes for `release.yml`. |

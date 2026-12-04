@@ -14,6 +14,22 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.9] (2026-12-03)
+
+### Added
+- Add `docs/actions-event-policy.md`. The guide creates one
+  repository Actions policy. The policy allows `pull_request_target` for
+  the label caller and the stop notice only. GitHub blocks that event in
+  public repositories by default since 2026-12-02.
+- Add a rule to the README and `docs/migration.md`. A repository in the
+  `abuzucom` organization MUST adopt every new persona at each pin bump.
+  The pin-bump pull request adds a label caller job per new persona. No
+  CI check enforces the rule.
+
+### Changed
+- Link the policy guide from the README "Adopting" section and the
+  `docs/migration.md` trust boundary section.
+
 ## [1.3.8] (2026-12-02)
 
 ### Added
