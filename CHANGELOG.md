@@ -30,16 +30,22 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Changed
 - State in the Freeman `AUDIT.md` output contract that `class` holds the
   parent class ID. The `VERDICT_JSON` example pairs class `T1.1` with
-  check `T1.1a`. The contract states that a parent class ID with
-  sub-checks is never a `check` value. A reply with parent classes in the
+  check `T1.1a`. A second example finding repeats `T1.2` in both fields
+  for a class without sub-checks. The contract states that a parent class
+  ID with sub-checks is never a `check` value. A reply with parent classes in the
   `check` field ends the review without a verdict. Rebuild
   `bundles/tests-full.md`.
 
 ### Added
 - Add `tests/test_freeman_subcheck_class.py`. It covers the hook rules
   and the engine `validate_reply` path.
-- Add `tests/test_freeman_output_contract.py`. The bundle example must
-  pass the reply validator and pair a parent class with a sub-check ID.
+- Add `tests/test_freeman_output_contract.py`. The bundle examples must
+  pass the reply validator and name a known check of each class. The
+  examples must show both check field forms.
+- Add `tests/test_freeman_check_field_rules.py`. The validator rejects a
+  parent class ID with sub-checks in the check field. A sub-check ID and
+  a repeated class ID without sub-checks pass. The `T1.1h` LOW cap still
+  applies.
 - Add a `Base: <40-hex sha>` line to the check run summary that
   `engine/review_output.py` renders. The line follows the `Verdict:` line.
   The line appears only for a full 40 character lowercase hex value. The
