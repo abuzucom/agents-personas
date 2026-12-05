@@ -22,7 +22,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `engine/run_review.py` runs it in the sandboxed hook child process.
   `finding_classes()` and `merge_findings()` compare these classes in
   place of the raw `class` value. An entry of `null` keeps the raw class.
-  A persona without the hook keeps the raw comparison.
+  A persona without the hook keeps the raw comparison. A canonical list
+  with another length than the findings list raises `ValueError`.
 - Add `canonical_classes` to `reviewers/freeman/review_hooks.py`. It maps
   each finding to the parent class of its `check`. A sub-check ID such as
   `T1.1a` and its class `T1.1` then compare equal.

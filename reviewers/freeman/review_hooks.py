@@ -31,12 +31,17 @@ def validate_reply(payload: dict, response: str, envelope: dict) -> list[str]:
 
 
 def canonical_classes(findings: list) -> list[str | None]:
-    """Return the parent class of each finding check, or None for a finding without a check.
+    """Return the parent class of each finding check, or None for a finding without a usable check.
 
     A reply can name the sub-check T1.1a or its class T1.1. Both map to T1.1,
-    so the BLOCK confirmation sees one class.
+    so the BLOCK confirmation sees one class. None keeps the raw class.
     """
-    return [
-        freeman_reply.class_of(item["check"]) if isinstance(item, dict) and isinstance(item.get("check"), str) else None
-        for item in findings
-    ]
+    return [_parent_class(item) for item in findings]
+
+
+def _parent_class(finding: object) -> str | None:
+    """Return the parent class of one finding check, or None when the check is absent or empty."""
+    check = finding.get("check") if isinstance(finding, dict) else None
+    if not isinstance(check, str):
+        return None
+    return freeman_reply.class_of(check) or None

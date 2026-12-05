@@ -332,8 +332,12 @@ def narration_fallback(
 
 
 def _paired_classes(findings: list, canonical: list | None) -> zip:
-    """Pair each finding with its canonical class, or with None when no hook supplied one."""
-    return zip(findings, canonical if canonical is not None else [None] * len(findings))
+    """Pair each finding with its canonical class, or with None when no hook supplied one.
+
+    A canonical list of another length raises ValueError, so no finding drops
+    out of the comparison.
+    """
+    return zip(findings, canonical if canonical is not None else [None] * len(findings), strict=True)
 
 
 def finding_classes(findings: list, canonical: list | None = None) -> set:
@@ -354,6 +358,8 @@ def merge_findings(
     """Return the first findings plus each second finding with a new class, file, and line.
 
     A canonical entry from the canonical_classes hook replaces the raw class.
+    A second finding that matches a first finding on canonical class, file,
+    and line stays out of the result. The first run's spelling remains.
     """
 
     def identity(item, known) -> tuple:
