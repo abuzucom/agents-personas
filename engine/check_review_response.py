@@ -60,6 +60,7 @@ NO_ACTION_FIX_PATTERN = re.compile(
     r"|no\s+(?:fix|fixes|change|changes|action|actions)\s+(?:is\s+|are\s+)?(?:required|needed)\b"
     r"|nothing\s+to\s+(?:fix|change)\b"
     r"|not\s+required\b"
+    r"|advisory\s+only\b"
     r"|n/a\b)",
     re.IGNORECASE,
 )
@@ -247,7 +248,7 @@ def validate_response(
             f"a finding on report line(s) {numbers} requires no change. A finding needs a required fix. "
             "Remove each such block and its VERDICT_JSON entry"
         )
-    narration =[] if allow_narration else process_narration_lines(response)
+    narration = [] if allow_narration else process_narration_lines(response)
     if narration:
         numbers = ", ".join(str(number) for number in narration[:5])
         raise NarrationError(f"process narration appears on report line(s): {numbers}")

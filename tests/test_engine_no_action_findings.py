@@ -39,6 +39,8 @@ NO_ACTION_FIXES = (
     "Nothing to fix.",
     "Not required.",
     "N/A",
+    "Advisory only.",
+    "Advisory only. Consider splitting the shard later.",
 )
 
 REAL_FIXES = (
@@ -51,15 +53,13 @@ REAL_FIXES = (
 
 def _report(fix: str, indent: str = "  ") -> str:
     """Return one finding block in the shared persona report format."""
-    return "\n".join(
-        [
-            "[LOW] app.py:3 - Short title",
-            f"{indent}What: one sentence.",
-            f"{indent}Why it matters: one sentence.",
-            f"{indent}Fix: {fix}",
-            f"{indent}Class: 2.13",
-        ]
-    )
+    return "\n".join([
+        "[LOW] app.py:3 - Short title",
+        f"{indent}What: one sentence.",
+        f"{indent}Why it matters: one sentence.",
+        f"{indent}Fix: {fix}",
+        f"{indent}Class: 2.13",
+    ])
 
 
 def _response(report: str) -> str:
