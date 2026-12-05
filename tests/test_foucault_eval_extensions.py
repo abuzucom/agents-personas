@@ -39,13 +39,13 @@ def _report(findings: list, prior: str = "Prior finding 2.5 at app.py:3 remains 
 
 
 class CorpusTest(unittest.TestCase):
-    """The imported corpus keeps all 69 cases, sorted by mode."""
+    """The imported corpus keeps all 70 cases, sorted by mode."""
 
     def test_case_counts_per_mode(self):
         counts = {
             mode: len([path for path in (CASES_DIR / mode).iterdir() if path.is_dir()]) for mode in MANIFEST["modes"]
         }
-        self.assertEqual(counts, {"security": 22, "file": 45, "piece": 1, "wholesale": 1})
+        self.assertEqual(counts, {"security": 23, "file": 45, "piece": 1, "wholesale": 1})
 
     def test_case_tree_has_no_findings(self):
         _cases, findings = run_eval.collect_cases(PERSONA_DIR, MANIFEST, extension=extension)

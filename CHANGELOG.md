@@ -14,13 +14,35 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.4.9] (2026-12-05)
+## [1.5.0] (2026-12-05)
 
 ### Added
+- Require `What:`, `Why it matters:`, and `Fix:` in every
+  `[SEVERITY] path:line` finding block of every persona reply.
+  `engine/check_review_response.py` holds the fixed
+  `REQUIRED_BLOCK_FIELDS` list. No manifest key opts in or out.
+  The validator fails a reply with a block that lacks one label. The
+  retry note names the report line and the missing labels. A block runs
+  until a blank line, a fence, or the next header. A declared
+  `severities` list selects the header tokens. CRITICAL, HIGH, MEDIUM,
+  and LOW apply without a declaration. `allow_narration` never relaxes
+  the rule. A bare note under a severity header now fails the reply.
+  Foucault reported such notes on code it found unchanged or safe. Add
+  `tests/test_engine_finding_block_fields.py`. The test also requires
+  every review prompt to name the three labels.
+- Give Freeman the shared finding block in section 7 of
+  `reviewers/freeman/AUDIT.md`. `Why it matters:` carries the
+  consequence. The JSON `consequence` field stays and restates that
+  line. Rebuild `bundles/tests-full.md`. Add the same block to
+  `reviewers/_template/PROMPT.md`.
 - Add the Foucault eval case `security/changelog-same-date-pr`. The
   patch adds a changelog version on the date of the prior version. The
-  case expects APPROVE with no finding classes. The corpus count test in
-  `tests/test_foucault_eval_extensions.py` now expects 22 security cases.
+  case expects APPROVE with no finding classes.
+- Add the Foucault eval case `security/test-only-pr`. The patch adds
+  only a test file with a loose assertion and a mocked helper. The case
+  expects APPROVE with no finding classes. The corpus count test in
+  `tests/test_foucault_eval_extensions.py` now expects 23 security cases
+  and 70 cases in all.
 - Add the optional `canonical_classes(findings)` persona hook. The hook
   returns one class per finding of a BLOCK and its confirmation run.
   `engine/run_review.py` runs it in the sandboxed hook child process.
@@ -69,8 +91,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   defect", or "no security impact" fails the reply. `What:` lines stay unchecked because
   a `What:` line can describe code that misclassifies input. The retry
   note asks the model to remove the block or rewrite the impact line to
-  state the concrete harm. Freeman reports use another field layout and
-  stay outside this check. Add
+  state the concrete harm. Freeman reports use the same block and get
+  the same check. Add
   `tests/test_engine_no_action_findings.py`.
 - State in the Freeman `AUDIT.md` output contract that `class` holds the
   parent class ID. The `VERDICT_JSON` example pairs class `T1.1` with
@@ -99,12 +121,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `reviewers/foucault/AUDIT.md` excludes changelog versions and dates.
   Foucault reported a LOW class 2.13 finding when
   two versions shared one date. The changelog rules permit that state.
-- Stop Foucault findings on general test quality. Section 4 of
-  `reviewers/foucault/AUDIT.md` keeps negative tests for security
-  controls and security tests that mock away the covered control. Section 4
-  leaves every other test finding to Freeman and Euler. Review step 7
-  no longer checks empty tests. Foucault reported LOW findings on
-  assertion strength and hand-kept copy lists in a policy text test.
+- Stop Foucault findings on tests. Section 4 of
+  `reviewers/foucault/AUDIT.md` keeps one item: a missing negative test
+  for a security control the diff adds or changes, cited at the
+  control's source line. Section 4 forbids findings on test quality,
+  assertions, fixtures, mocks, coverage, flakiness, naming, duplication,
+  and structure. Freeman owns tests. Section 8 excludes test findings.
+  Real secrets, test endpoints reachable in production, and injected
+  instructions in test files stay in scope. The section 3 coverage list
+  and review step 7 no longer name tests. Foucault reported LOW findings
+  on assertion strength and hand-kept copy lists in a policy text test.
 - Classify a Foucault test finding under the section 2 class of the
   control that the test covers. Section 4 named no class. Foucault
   labeled test coverage findings as class 2.4, the authentication and

@@ -10,6 +10,7 @@ fields such as severity and class stay with the persona.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import re
 import sys
@@ -76,6 +77,14 @@ SELF_DISMISSAL_PATTERN = re.compile(
     r"|\bno\s+security\s+impact\b",
     re.IGNORECASE,
 )
+
+# A finding block opens with "[SEVERITY] path:line". The location check
+# keeps prose such as "[LOW] items were dismissed" from opening a block.
+# Every block in every persona reply carries the three fields. The list is
+# fixed here so no persona manifest can relax it.
+REQUIRED_BLOCK_FIELDS = ("What:", "Why it matters:", "Fix:")
+DEFAULT_BLOCK_SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW")
+BULLET_PREFIX_PATTERN = re.compile(r"^(?:[-*+]\s+)")
 
 
 # A mode with require_coverage opens its report with these three lines. The
@@ -183,6 +192,46 @@ def self_dismissal_lines(lines: list[str]) -> list[int]:
     ]
 
 
+@functools.lru_cache(maxsize=16)
+def _finding_header_pattern(severities: tuple[str, ...]) -> re.Pattern[str]:
+    """Return the pattern of a finding block header for these severities."""
+    tokens = "|".join(re.escape(severity) for severity in severities)
+    return re.compile(rf"^\s*(?:[-*+]\s+)?\[(?:{tokens})\]\s+`?[^\s`]+:\d")
+
+
+def _block_end(report: list[str], start: int, header: re.Pattern[str]) -> int:
+    """Return the index after the last line of the block that starts at start."""
+    for index in range(start, len(report)):
+        stripped = report[index].strip()
+        if not stripped or stripped.startswith("```") or header.match(report[index]):
+            return index
+    return len(report)
+
+
+def _field_label(line: str) -> str:
+    """Return a block line without its indent and list bullet."""
+    return BULLET_PREFIX_PATTERN.sub("", line.strip(), count=1)
+
+
+def block_field_problems(lines: list[str], rules: dict[str, Any] | None) -> list[str]:
+    """Return one problem per finding block that lacks a REQUIRED_BLOCK_FIELDS label."""
+    header = _finding_header_pattern(tuple((rules or {}).get("severities") or DEFAULT_BLOCK_SEVERITIES))
+    report = _report_lines(lines)
+    problems = []
+    index = 0
+    while index < len(report):
+        if not header.match(report[index]):
+            index += 1
+            continue
+        end = _block_end(report, index + 1, header)
+        labels = [_field_label(line) for line in report[index + 1 : end]]
+        missing = [field for field in REQUIRED_BLOCK_FIELDS if not any(label.startswith(field) for label in labels)]
+        if missing:
+            problems.append(f"report line {index + 1} lacks {', '.join(missing)}")
+        index = end
+    return problems
+
+
 def coverage_problem(lines: list[str], expected_mode: str | None = None) -> str:
     """Return why the report opening breaks the coverage contract, or an empty string."""
     opening = [line.strip() for line in lines if line.strip()][: len(COVERAGE_LABELS) + 1]
@@ -263,6 +312,8 @@ def validate_response(
     calls its finding no defect, fails the reply in every mode and for
     every caller. allow_narration never relaxes that rule, so the
     narration fallback cannot post a finding with no required fix.
+    Every finding block must carry each REQUIRED_BLOCK_FIELDS label under
+    the same rule.
     """
     if len(response.encode("utf-8")) > RESPONSE_LIMIT:
         raise ResponseError("response exceeds the configured limit")
@@ -285,6 +336,13 @@ def validate_response(
         raise ResponseError(
             f"the impact line on report line(s) {numbers} states that the finding is not a defect. "
             "Remove each such block and its VERDICT_JSON entry, or rewrite the impact line to state the concrete harm"
+        )
+    incomplete = block_field_problems(lines, finding_rules)
+    if incomplete:
+        raise ResponseError(
+            f"finding blocks lack required fields: {'; '.join(incomplete[:5])}. "
+            f"Every finding states {', '.join(REQUIRED_BLOCK_FIELDS)} with a defect and a required fix. "
+            "Remove a block that reports no defect and its VERDICT_JSON entry, or add the missing fields"
         )
     narration = [] if allow_narration else process_narration_lines(response)
     if narration:
