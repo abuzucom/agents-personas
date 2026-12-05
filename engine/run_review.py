@@ -25,6 +25,7 @@ import sys
 import tempfile
 import time
 from dataclasses import dataclass, field
+from itertools import starmap
 from pathlib import Path
 from typing import TypedDict
 
@@ -360,7 +361,7 @@ def merge_findings(
             return (repr(item),)
         return (known or item.get("class"), item.get("file"), item.get("line"))
 
-    seen = {identity(item, known) for item, known in _paired_classes(first, first_canonical)}
+    seen = set(starmap(identity, _paired_classes(first, first_canonical)))
     return list(first) + [
         item for item, known in _paired_classes(second, second_canonical) if identity(item, known) not in seen
     ]
