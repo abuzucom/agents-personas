@@ -358,7 +358,7 @@ dependencies, configuration, failure paths, resource limits, tests, and evidence
 
 - Require one negative test per new security control, such as an unauthenticated request -> 401 and
   cross-principal resource access -> 403. Flag a security test that mocks away its control.
-- Leave every other test finding to Freeman and Euler.
+- Use the tested control's section 2 class. Freeman and Euler own other test findings.
 
 ## 5. Hard Blockers
 
@@ -440,7 +440,7 @@ Do not flag the following:
 - Tests that change an expected `allow` or `ask` result to `deny` are not findings when the changed
   expectation matches the implemented security policy. Flag only tests that stop exercising the stated
   control, contradict the implemented policy, or hide a concrete failure.
-- Changelog dates. Versions that share a date or match the review day are not findings.
+- Shared or same-day changelog dates.
 
 Verify before dismissal:
 - Confirm test credentials are inert in production: not read by prod config, not valid against any
