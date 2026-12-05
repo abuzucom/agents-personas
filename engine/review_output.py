@@ -26,6 +26,9 @@ FLAG_VALUES = {"true": True, "false": False}
 # The workflow prints this line as a ::warning annotation. A fixed template
 # and a validated check name keep workflow command syntax out of it.
 NEEDS_HUMAN_WARNING = "{check} needs a human review. The check concludes neutral and blocks no merge."
+# Callers read the summary base line to key a skip on head plus base. The full
+# match keeps a tampered result.json value out of that line.
+BASE_SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
 
 
 def combine_verdicts(verdicts: list[str], unreviewed: list[str]) -> tuple[str, list[str]]:
@@ -111,8 +114,11 @@ def _count(value: object) -> str:
 def summary(result: dict) -> str:
     """Return the check summary with run metrics."""
     usage = result.get("usage", {})
-    lines = [
-        f"Verdict: {result['verdict']}",
+    lines = [f"Verdict: {result['verdict']}"]
+    base_sha = result.get("base_sha")
+    if isinstance(base_sha, str) and BASE_SHA_PATTERN.fullmatch(base_sha):
+        lines.append(f"Base: {base_sha}")
+    lines += [
         f"Chunks: {result['chunks']}",
         f"Duration: {result.get('duration_seconds', 0)} s",
         f"Input tokens: {_count(usage.get('input_tokens'))}",
