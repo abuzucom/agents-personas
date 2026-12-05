@@ -2,7 +2,7 @@
 """Run one persona hook in a child process with an allowlisted environment.
 
 engine/run_review.py starts this script for case_context, validate_reply,
-and forced_verdict in every stage. The child environment holds only the
+forced_verdict, and canonical_classes in every stage. The child environment holds only the
 allowlisted variables, so persona hook code never runs beside the provider
 key or another credential. Standard input carries a JSON list of
 arguments. Standard output carries {"absent": true} when the persona defines
@@ -24,7 +24,7 @@ if _ENGINE_DIR not in sys.path:
 
 import persona_hooks  # resolved through the path set above
 
-HOOKS = ("case_context", "validate_reply", "forced_verdict")
+HOOKS = ("case_context", "validate_reply", "forced_verdict", "canonical_classes")
 
 
 def run_hook(persona_dir: Path, name: str, arguments: list) -> dict:
