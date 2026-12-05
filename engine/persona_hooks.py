@@ -21,8 +21,11 @@ The engine process never imports the hook file.
   Returns a verdict and its reason that the run takes when it is more
   severe than the chunk verdicts.
 - canonical_classes(findings) -> list[str | None]
-  Returns one class per finding of a BLOCK and its confirmation run. The
-  BLOCK confirmation compares these classes in place of the raw class. A
+  Returns one class per finding of a BLOCK and its BLOCK confirmation run.
+  The list holds the first run's findings, then the confirmation run's
+  findings. Entry i of the result maps finding i, so the hook keeps the
+  order and length. The BLOCK confirmation compares these classes in place
+  of the raw class. A
   persona that accepts two spellings of one class maps both to one value.
   An entry of None keeps the raw class. A persona without the hook keeps
   the raw class of every finding. A result without one entry per finding,

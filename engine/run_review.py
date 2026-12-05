@@ -25,7 +25,7 @@ import sys
 import tempfile
 import time
 from dataclasses import dataclass, field
-from itertools import starmap
+from itertools import repeat, starmap
 from pathlib import Path
 from typing import TypedDict
 
@@ -337,7 +337,9 @@ def _paired_classes(findings: list, canonical: list | None) -> zip:
     A canonical list of another length raises ValueError, so no finding drops
     out of the comparison.
     """
-    return zip(findings, canonical if canonical is not None else [None] * len(findings), strict=True)
+    if canonical is None:
+        return zip(findings, repeat(None))
+    return zip(findings, canonical, strict=True)
 
 
 def finding_classes(findings: list, canonical: list | None = None) -> set:
@@ -376,8 +378,10 @@ def merge_findings(
 def canonical_classes(persona_dir: Path | None, first: list, second: list) -> tuple[list | None, list | None]:
     """Return the canonical class of each finding of both runs, or None twice without the hook.
 
-    One child process maps the findings of both runs. An entry of None keeps
-    the raw class of that finding.
+    One child process maps the findings of both runs. The hook receives the
+    first run's findings, then the confirmation run's findings, in one list.
+    Entry i maps finding i. An entry of None keeps the raw class of that
+    finding.
     """
     findings = list(first) + list(second)
     if not findings:
@@ -385,11 +389,27 @@ def canonical_classes(persona_dir: Path | None, first: list, second: list) -> tu
     present, classes = call_hook(persona_dir, "canonical_classes", [findings])
     if not present:
         return None, None
-    if not isinstance(classes, list) or len(classes) != len(findings):
-        raise ReviewError("persona hook canonical_classes returned no list with one entry per finding")
-    if not all(entry is None or (isinstance(entry, str) and entry) for entry in classes):
-        raise ReviewError("persona hook canonical_classes returned an entry that is neither a class nor null")
+    check_canonical_result(classes, len(findings))
     return classes[: len(first)], classes[len(first) :]
+
+
+def check_canonical_result(classes: object, expected: int) -> None:
+    """Raise ReviewError when a canonical_classes result is not one class or null per finding."""
+    if not isinstance(classes, list):
+        raise ReviewError(
+            f"persona hook canonical_classes returned {type(classes).__name__}, not a list. "
+            "Return one class or null per finding."
+        )
+    if len(classes) != expected:
+        raise ReviewError(
+            f"persona hook canonical_classes returned {len(classes)} entries for {expected} findings. "
+            "Return one class or null per finding."
+        )
+    for index, entry in enumerate(classes, 1):
+        if entry is not None and not (isinstance(entry, str) and entry):
+            raise ReviewError(
+                f"persona hook canonical_classes entry {index} is {entry!r}. Return a nonempty class or null."
+            )
 
 
 def confirm_block(first: ChunkResult, confirmation: ChunkResult, persona_dir: Path | None = None) -> ChunkResult:
@@ -397,10 +417,14 @@ def confirm_block(first: ChunkResult, confirmation: ChunkResult, persona_dir: Pa
 
     Either way the result keeps the findings and reports of both runs. A
     finding that only the confirmation run raised stays visible to a person.
-    A persona canonical_classes hook decides the class of each finding.
+    For a BLOCK confirmation, a persona canonical_classes hook decides the
+    class of each finding. Any other confirmation cannot confirm the BLOCK,
+    so the hook does not run and the merge compares raw classes.
     """
     usage = sum_usage([first, confirmation])
-    first_canonical, second_canonical = canonical_classes(persona_dir, first.findings, confirmation.findings)
+    first_canonical, second_canonical = None, None
+    if confirmation.verdict == "BLOCK":
+        first_canonical, second_canonical = canonical_classes(persona_dir, first.findings, confirmation.findings)
     findings = merge_findings(first.findings, confirmation.findings, first_canonical, second_canonical)
     report = first.report
     runs = []
