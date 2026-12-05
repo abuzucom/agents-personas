@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.5.0] (2026-12-05)
+## [1.5.1] (2026-12-05)
 
 ### Added
 - Require `What:`, `Why it matters:`, and `Fix:` in every
@@ -94,6 +94,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   state the concrete harm. Freeman reports use the same block and get
   the same check. Add
   `tests/test_engine_no_action_findings.py`.
+- Accept an impact line that names the rule a phrase applies to, such
+  as "not a violation of the tenant boundary". The phrase describes
+  what the code does to that rule. A bare "not a defect" or "not a
+  violation", and "not a vulnerability of any kind", still fail the
+  reply. Add `tests/test_engine_self_dismissal_scope.py`.
 - State in the Freeman `AUDIT.md` output contract that `class` holds the
   parent class ID. The `VERDICT_JSON` example pairs class `T1.1` with
   check `T1.1a`. A second example finding repeats `T1.2` in both fields

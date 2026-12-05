@@ -70,10 +70,13 @@ NO_ACTION_FIX_PATTERN = re.compile(
 # A finding states a defect. An impact line that calls its own finding no
 # defect, no vulnerability, or no violation marks a block that is not a
 # finding. Only the "Why it matters:" field is read: a "What:" line can
-# describe code that wrongly treats input as "not a violation".
+# describe code that wrongly treats input as "not a violation". A phrase
+# followed by "of" and a named rule, such as "not a violation of the
+# policy", describes what the code does to that rule and stays allowed.
+# "of any" still dismisses the finding.
 IMPACT_LABEL_PATTERN = re.compile(r"^\s*(?:[-*+]\s+)?Why it matters:")
 SELF_DISMISSAL_PATTERN = re.compile(
-    r"\b(?:not|than)\s+an?\s+(?:security\s+)?(?:defect|vulnerability|violation|finding)\b"
+    r"\b(?:not|than)\s+an?\s+(?:security\s+)?(?:defect|vulnerability|violation|finding)\b(?!\s+of\s+(?!any\b))"
     r"|\bno\s+security\s+impact\b",
     re.IGNORECASE,
 )
