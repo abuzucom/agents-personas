@@ -49,6 +49,21 @@ PROCESS_NARRATION_PATTERNS = (
     ),
 )
 
+# A finding states a change the author must make. A Fix line that says no
+# change is needed marks a block that is not a finding. Each alternative
+# names one fixed phrase so the pattern cannot backtrack across words.
+NO_ACTION_FIX_PATTERN = re.compile(
+    r"^\s*(?:[-*+]\s+)?Fix:\s*(?:"
+    r"none\s+(?:required|needed)\b"
+    r"|none\s*(?:[.;]|$)"
+    r"|acceptable\s+as[\s-]"
+    r"|no\s+(?:fix|fixes|change|changes|action|actions)\s+(?:is\s+|are\s+)?(?:required|needed)\b"
+    r"|nothing\s+to\s+(?:fix|change)\b"
+    r"|not\s+required\b"
+    r"|n/a\b)",
+    re.IGNORECASE,
+)
+
 
 # A mode with require_coverage opens its report with these three lines. The
 # mode line holds only the mode value. Scope: and Unseen: each hold a noun
@@ -130,6 +145,17 @@ def process_narration_lines(response: str) -> list[int]:
         if any(pattern.match(line) for pattern in PROCESS_NARRATION_PATTERNS):
             narration.append(index + 1)
     return narration
+
+
+def no_action_fix_lines(lines: list[str]) -> list[int]:
+    """Return report line numbers with a Fix line that requires no change.
+
+    The scan covers every line above the final VERDICT line, fenced blocks
+    included, because personas often fence the whole report.
+    """
+    indexes = _verdict_indexes(lines)
+    end = indexes[-1] if indexes else len(lines)
+    return [index + 1 for index, line in enumerate(lines[:end]) if NO_ACTION_FIX_PATTERN.match(line)]
 
 
 def coverage_problem(lines: list[str], expected_mode: str | None = None) -> str:
@@ -214,7 +240,14 @@ def validate_response(
     verdict = _last_verdict(lines)
     payload = _parse_json_line(lines)
     _validate_payload(payload, verdict, expected_mode, finding_rules)
-    narration = [] if allow_narration else process_narration_lines(response)
+    no_action = no_action_fix_lines(lines)
+    if no_action:
+        numbers = ", ".join(str(number) for number in no_action[:5])
+        raise ResponseError(
+            f"a finding on report line(s) {numbers} requires no change. A finding needs a required fix. "
+            "Remove each such block and its VERDICT_JSON entry"
+        )
+    narration =[] if allow_narration else process_narration_lines(response)
     if narration:
         numbers = ", ".join(str(number) for number in narration[:5])
         raise NarrationError(f"process narration appears on report line(s): {numbers}")

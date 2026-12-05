@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.4.4] (2026-12-05)
+## [1.4.6] (2026-12-05)
 
 ### Added
 - Add the Foucault eval case `security/changelog-same-date-pr`. The
@@ -52,6 +52,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   applies.
 
 ### Changed
+- Reject a review reply with a finding that requires no change, for every
+  persona. `engine/check_review_response.py` reads each `Fix:` line above
+  the final VERDICT line, fenced blocks included. A fix such as "None
+  required", "Acceptable as written", "No change needed", "Nothing to
+  fix", "Not required", or "N/A" fails the reply. The engine retry note
+  names the report lines and asks the model to remove each block and its
+  VERDICT_JSON entry. A second failure ends the review without a verdict.
+  The narration fallback does not apply. Add
+  `tests/test_engine_no_action_findings.py`.
 - State in the Freeman `AUDIT.md` output contract that `class` holds the
   parent class ID. The `VERDICT_JSON` example pairs class `T1.1` with
   check `T1.1a`. A second example finding repeats `T1.2` in both fields
@@ -76,8 +85,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `canonical_classes` hook supersedes the raw class gap that the item
   above describes.
 - Stop Foucault findings on changelog dates. Section 8 of
-  `reviewers/foucault/AUDIT.md` excludes shared or same-day changelog
-  dates. Foucault reported a LOW class 2.13 finding when
+  `reviewers/foucault/AUDIT.md` excludes changelog versions and dates.
+  Foucault reported a LOW class 2.13 finding when
   two versions shared one date. The changelog rules permit that state.
 - Stop Foucault findings on general test quality. Section 4 of
   `reviewers/foucault/AUDIT.md` keeps negative tests for security
@@ -89,6 +98,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   control that the test covers. Section 4 named no class. Foucault
   labeled test coverage findings as class 2.4, the authentication and
   authorization class.
+- Drop Foucault LOW findings with an optional fix or a fix that only
+  asks for a confirmation. Section 9 of `reviewers/foucault/AUDIT.md` states the
+  rule. Foucault reported LOW findings with fixes such as "Acceptable as
+  written", "None required", and "Confirm the merge order". Those
+  findings covered CI shard timeouts, test design, regenerated digest
+  blocks, and changelog version collisions.
 
 ## [1.3.9] (2026-12-03)
 
