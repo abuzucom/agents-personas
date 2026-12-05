@@ -14,6 +14,19 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.10] (2026-12-05)
+
+### Fixed
+- Accept a Freeman finding with its sub-check ID in the `class` field,
+  for example `T1.1a`. `reviewers/freeman/scripts/freeman_reply.py` records
+  the parent class `T1.1` in its place. A class from another check and an
+  unknown check ID still fail. The Freeman tests review no longer ends
+  without a verdict on this reply shape.
+
+### Added
+- Add `tests/test_freeman_subcheck_class.py`. It covers the hook rules
+  and the engine `validate_reply` path.
+
 ## [1.3.9] (2026-12-03)
 
 ### Added
