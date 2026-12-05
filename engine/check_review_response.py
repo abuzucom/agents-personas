@@ -66,6 +66,17 @@ NO_ACTION_FIX_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+# A finding states a defect. An impact line that calls its own finding no
+# defect, no vulnerability, or no violation marks a block that is not a
+# finding. Only the "Why it matters:" field is read: a "What:" line can
+# describe code that wrongly treats input as "not a violation".
+IMPACT_LABEL_PATTERN = re.compile(r"^\s*(?:[-*+]\s+)?Why it matters:")
+SELF_DISMISSAL_PATTERN = re.compile(
+    r"\b(?:not|than)\s+an?\s+(?:security\s+)?(?:defect|vulnerability|violation|finding)\b"
+    r"|\bno\s+security\s+impact\b",
+    re.IGNORECASE,
+)
+
 
 # A mode with require_coverage opens its report with these three lines. The
 # mode line holds only the mode value. Scope: and Unseen: each hold a noun
@@ -149,15 +160,27 @@ def process_narration_lines(response: str) -> list[int]:
     return narration
 
 
-def no_action_fix_lines(lines: list[str]) -> list[int]:
-    """Return report line numbers with a Fix line that requires no change.
+def _report_lines(lines: list[str]) -> list[str]:
+    """Return every line above the final VERDICT line, fenced blocks included.
 
-    The scan covers every line above the final VERDICT line, fenced blocks
-    included, because personas often fence the whole report.
+    Personas often fence the whole report, so fences do not end the scan.
     """
     indexes = _verdict_indexes(lines)
-    end = indexes[-1] if indexes else len(lines)
-    return [index + 1 for index, line in enumerate(lines[:end]) if NO_ACTION_FIX_PATTERN.match(line)]
+    return lines[: indexes[-1]] if indexes else lines
+
+
+def no_action_fix_lines(lines: list[str]) -> list[int]:
+    """Return report line numbers with a Fix line that requires no change."""
+    return [index + 1 for index, line in enumerate(_report_lines(lines)) if NO_ACTION_FIX_PATTERN.match(line)]
+
+
+def self_dismissal_lines(lines: list[str]) -> list[int]:
+    """Return report line numbers with an impact line that says the finding is not a defect."""
+    return [
+        index + 1
+        for index, line in enumerate(_report_lines(lines))
+        if IMPACT_LABEL_PATTERN.match(line) and SELF_DISMISSAL_PATTERN.search(line)
+    ]
 
 
 def coverage_problem(lines: list[str], expected_mode: str | None = None) -> str:
@@ -236,8 +259,9 @@ def validate_response(
     allow_narration skips the narration and coverage checks. The engine uses
     it to keep the findings of a reply that still fails them after its retry.
 
-    A Fix line that requires no change fails the reply in every mode and
-    for every caller. allow_narration never relaxes that rule, so the
+    A Fix line that requires no change, or a "Why it matters:" line that
+    calls its finding no defect, fails the reply in every mode and for
+    every caller. allow_narration never relaxes that rule, so the
     narration fallback cannot post a finding with no required fix.
     """
     if len(response.encode("utf-8")) > RESPONSE_LIMIT:
@@ -254,6 +278,13 @@ def validate_response(
             "For a block that needs no change, remove each such block and its VERDICT_JSON entry. "
             "For a block that needs a change, remove each such block or rewrite its Fix line to state "
             "only the required change"
+        )
+    dismissed = self_dismissal_lines(lines)
+    if dismissed:
+        numbers = ", ".join(str(number) for number in dismissed[:5])
+        raise ResponseError(
+            f"the impact line on report line(s) {numbers} states that the finding is not a defect. "
+            "Remove each such block and its VERDICT_JSON entry, or rewrite the impact line to state the concrete harm"
         )
     narration = [] if allow_narration else process_narration_lines(response)
     if narration:
