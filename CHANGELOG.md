@@ -14,9 +14,23 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.5.1] (2026-12-05)
+## [1.6.0] (2026-12-05)
 
 ### Added
+- Post a pull request comment when a review fails before a verdict.
+  `engine/run_review.py` writes `failure.json` for every error that ends
+  a mode without a verdict. The record holds each rejected model reply
+  and its rejection reason. `engine/review_output.py --failure` renders
+  it as a comment that fences every reply and engine error. The comment
+  opens with its own `persona-review-failed` marker. A later successful
+  run on the same head still posts its review.
+  `.github/workflows/review.yml` renders and posts the comment, and
+  uploads `failure.json` as an artifact. The check run stays failed. No
+  rejected reply becomes a finding or an annotation. The run still exits
+  1 and writes no `result.json`. Add
+  `tests/test_engine_failure_record.py`,
+  `tests/test_review_output_failure.py`, and
+  `tests/test_review_workflow_failure_comment.py`.
 - Require `What:`, `Why it matters:`, and `Fix:` in every
   `[SEVERITY] path:line` finding block of every persona reply.
   `engine/check_review_response.py` holds the fixed

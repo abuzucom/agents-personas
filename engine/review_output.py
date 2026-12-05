@@ -212,6 +212,50 @@ def comment_body(result: dict, run_url: str = "") -> str:
     return body[: MAX_COMMENT_CHARS - len(TRUNCATION_NOTE)] + TRUNCATION_NOTE
 
 
+def failure_marker(persona: str, mode: str, head_sha: str) -> str:
+    """Return the hidden first line of a failure comment.
+
+    The review comment lookup matches only comment_marker. A failure comment
+    therefore never stops a later successful run from posting its review.
+    """
+    return f"<!-- persona-review-failed: {check_name(persona, mode)} | head {head_sha} -->"
+
+
+def fenced_text(text: str) -> list[str]:
+    """Return text inside a fence longer than any backtick run it holds."""
+    fence = fence_for(text)
+    return [fence, text, fence]
+
+
+def failure_comment_body(failure: dict, run_url: str = "") -> str:
+    """Return the comment for a mode that ended without a verdict.
+
+    Every model reply and engine error sits in a fence. The rejected replies
+    never become findings or annotations. The check stays failed.
+    """
+    persona, mode, head_sha = failure["persona"], failure["mode"], failure["head_sha"]
+    title = f"{persona.capitalize()} {mode} review: FAILED BEFORE A VERDICT"
+    lines = [failure_marker(persona, mode, head_sha), f"## {title}", ""]
+    base_sha = failure.get("base_sha")
+    lines.append(f"Base `{base_sha}`. Head `{head_sha}`." if base_sha else f"Head `{head_sha}`.")
+    if run_url:
+        lines.append(f"Workflow run: {run_url}")
+    lines += ["", "The engine rejected every reply. The check stays failed. No finding below is reported.", ""]
+    lines += fenced_text(clean_text(failure.get("error", ""), MAX_COMMENT_CHARS))
+    attempts = failure.get("attempts") or []
+    if not attempts:
+        lines += ["", "No model reply reached the engine."]
+    for index, attempt in enumerate(attempts, 1):
+        lines += ["", f"### Attempt {index}", "", "Rejection reason:", ""]
+        lines += fenced_text(clean_text(attempt.get("problem", ""), MAX_COMMENT_CHARS))
+        lines += ["", "Reply:", ""]
+        lines += fenced_text(clean_text(attempt.get("reply", ""), MAX_COMMENT_CHARS).strip() or "(empty reply)")
+    body = "\n".join(lines)
+    if len(body) <= MAX_COMMENT_CHARS:
+        return body
+    return body[: MAX_COMMENT_CHARS - len(TRUNCATION_NOTE)] + TRUNCATION_NOTE
+
+
 def render(result: dict, fail_on_block: bool, run_url: str = "") -> dict:
     """Return everything the workflow publishes for one mode."""
     return {
@@ -225,14 +269,36 @@ def render(result: dict, fail_on_block: bool, run_url: str = "") -> dict:
     }
 
 
+def render_failure(source: Path, out: Path, run_url: str) -> int:
+    """Write the failure comment body for one failure.json and return the exit code."""
+    try:
+        failure = json.loads(source.read_text(encoding="utf-8"))
+        if not isinstance(failure, dict):
+            raise ValueError("failure.json must hold a JSON object")
+        rendered = {"comment_body": failure_comment_body(failure, run_url)}
+        out.write_text(json.dumps(rendered, indent=2) + "\n", encoding="utf-8", newline="\n")
+    except (OSError, ValueError, KeyError, AttributeError) as error:
+        message = f"error: cannot render the failure comment ({error}). Read failure.json in the run artifact."
+        print(message, file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv: list[str]) -> int:
-    """Read result.json and write the rendered output JSON."""
+    """Read result.json, or failure.json with --failure, and write the rendered output JSON."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("result", type=Path)
-    parser.add_argument("--fail-on-block", required=True, choices=sorted(FLAG_VALUES))
+    parser.add_argument("result", type=Path, nargs="?")
+    parser.add_argument("--fail-on-block", choices=sorted(FLAG_VALUES))
+    parser.add_argument("--failure", type=Path, help="render failure.json as a comment body only")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--run-url", default="", help="workflow run link for the comment")
     options = parser.parse_args(argv)
+    if options.failure is not None:
+        if options.result is not None:
+            parser.error("give either a result file or --failure, not both")
+        return render_failure(options.failure, options.out, options.run_url)
+    if options.result is None or options.fail_on_block is None:
+        parser.error("a result file and --fail-on-block are required")
     try:
         result = json.loads(options.result.read_text(encoding="utf-8"))
         rendered = render(result, FLAG_VALUES[options.fail_on_block], options.run_url)

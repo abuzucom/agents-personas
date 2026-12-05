@@ -702,6 +702,55 @@ jobs:
               body: rendered.comment_body,
             });
 
+      - name: Render failure output
+        # A run that ends without a verdict leaves failure.json. The rejected
+        # replies reach the pull request as a comment. The check run above
+        # stays failed, and no reply becomes a finding or an annotation.
+        if: ${{ always() && !cancelled() && steps.cached.outputs.hit != 'true' && steps.run.outcome != 'success' }}
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          record="$RUNNER_TEMP/review/failure.json"
+          if [ ! -f "$record" ]; then
+            echo "No failure.json. The failed step wrote no failure record."
+            exit 0
+          fi
+          python3 .agents-personas/engine/review_output.py --failure "$record" \
+            --run-url "$RUN_URL" --out "$RUNNER_TEMP/review/failure-rendered.json"
+
+      - name: Post failure comment
+        if: >-
+          ${{ always() && !cancelled() && inputs.pr_comment && steps.cached.outputs.hit != 'true' &&
+          steps.run.outcome != 'success' }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+        env:
+          PR_NUMBER: ${{ needs.resolve.outputs.pr_number }}
+        with:
+          script: |
+            const fs = require("fs");
+            const path = `${process.env.RUNNER_TEMP}/review/failure-rendered.json`;
+            if (!fs.existsSync(path)) {
+              core.info("No rendered failure comment. Nothing to post.");
+              return;
+            }
+            // engine/review_output.py --failure fences every reply. The step
+            // posts the body unchanged.
+            const rendered = JSON.parse(fs.readFileSync(path, "utf8"));
+            await github.rest.issues.createComment({
+              owner: context.repo.owner, repo: context.repo.repo,
+              issue_number: Number(process.env.PR_NUMBER),
+              body: rendered.comment_body,
+            });
+
+      - name: Upload failure record
+        if: ${{ always() && !cancelled() && steps.cached.outputs.hit != 'true' && steps.run.outcome != 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: review-failure-${{ inputs.persona }}-${{ matrix.mode }}-${{ needs.resolve.outputs.head_sha }}
+          path: ${{ runner.temp }}/review/failure.json
+          if-no-files-found: ignore
+
       - name: Upload review result
         if: ${{ always() && steps.run.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
