@@ -4,6 +4,7 @@ The engine validator checks the verdict line, the VERDICT_JSON shape, and
 the finding_rules key set. This module adds the rules the engine cannot know:
 
 - each check exists and belongs to the finding class
+- a class equal to the check ID passes and stays unchanged
 - severity caps hold for T7.6, T1.1h, T8.3b, and Advisory classes
 - a PR reply reports Advisory findings only when include_advisory holds true
 - each finding states a consequence
@@ -57,8 +58,10 @@ def finding_problems(index: int, finding: dict, review_mode: bool, advisory_allo
     if not isinstance(check, str) or check not in KNOWN_CHECKS:
         return [f"{label} check '{check}' is not an AUDIT.md check. Use a check ID such as T1.1a."]
     problems = []
-    if finding.get("class") != class_of(check):
-        problems.append(f"{label} check {check} belongs to class {class_of(check)}, not {finding.get('class')}.")
+    # The class field holds the check ID or its parent class. Both name the same class.
+    finding_class = finding.get("class")
+    if finding_class not in (check, class_of(check)):
+        problems.append(f"{label} check {check} belongs to class {class_of(check)}, not {finding_class}.")
     cap = severity_cap(check)
     severity = finding.get("severity")
     rank = SEVERITY_RANK.get(severity, 0) if isinstance(severity, str) else 0

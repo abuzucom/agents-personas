@@ -27,6 +27,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Add `canonical_classes` to `reviewers/freeman/review_hooks.py`. It maps
   each finding to the parent class of its `check`. A sub-check ID such as
   `T1.1a` and its class `T1.1` then compare equal.
+- Add `tests/test_freeman_subcheck_class.py`. It covers the hook rules
+  and the engine `validate_reply` path.
 - Add a `Base: <40-hex sha>` line to the check run summary that
   `engine/review_output.py` renders. The line follows the `Verdict:` line.
   The line appears only for a full 40 character lowercase hex value. The
@@ -35,9 +37,20 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   yet.
 
 ### Fixed
+- Accept a Freeman finding with its sub-check ID in the `class` field,
+  for example `T1.1a`. `reviewers/freeman/scripts/freeman_reply.py` accepts
+  that value next to the parent class `T1.1`. The finding stays unchanged.
+  A class from another sub-check and an unknown check ID still fail. The
+  Freeman tests review no longer ends without a verdict on this reply
+  shape. `finding_classes()` in `engine/run_review.py` compares raw class
+  values across the first and confirmation runs. A run pair that spells
+  one finding as `T1.1a` and as `T1.1` yields NEEDS-HUMAN in place of
+  BLOCK.
 - Keep a confirmed Freeman BLOCK when one run names the sub-check `T1.1a`
   and the confirmation run names its class `T1.1`. The confirmation
-  previously saw no repeated class and recorded NEEDS-HUMAN.
+  previously saw no repeated class and recorded NEEDS-HUMAN. The
+  `canonical_classes` hook supersedes the raw class gap that the item
+  above describes.
 
 ## [1.3.9] (2026-12-03)
 
