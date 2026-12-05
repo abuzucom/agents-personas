@@ -15,6 +15,7 @@ ENGINE_DIR = engine_loader.REPO_ROOT / "engine"
 PERSONA_DIR = engine_loader.REPO_ROOT / "reviewers" / "freeman"
 BUNDLE_PATH = PERSONA_DIR / "bundles" / "tests-full.md"
 EXAMPLE_PREFIX = "VERDICT_JSON: "
+JSON_OBJECT_START = "{"
 PR_MODE = "PR"
 OPTIONS = {"critical_flows": "", "test_layout": "", "include_advisory": False}
 
@@ -25,12 +26,21 @@ with engine_loader.isolated_imports():
 
 
 def _parse_example(line: str) -> dict | None:
-    """Return the JSON payload of one example line, or None for a placeholder line."""
-    try:
-        payload = json.loads(line.removeprefix(EXAMPLE_PREFIX))
-    except json.JSONDecodeError:
+    """Return the JSON payload of one example line, or None for a placeholder line.
+
+    A line body that starts with an opening brace is a JSON example. A parse
+    failure or a non-object payload raises AssertionError with the line body.
+    """
+    body = line.removeprefix(EXAMPLE_PREFIX)
+    if not body.startswith(JSON_OBJECT_START):
         return None
-    return payload if isinstance(payload, dict) else None
+    try:
+        payload = json.loads(body)
+    except json.JSONDecodeError as error:
+        raise AssertionError(f"malformed VERDICT_JSON example ({error}): {body}") from error
+    if not isinstance(payload, dict):
+        raise AssertionError(f"VERDICT_JSON example is not a JSON object: {body}")
+    return payload
 
 
 def _pr_examples() -> list[dict]:
@@ -42,14 +52,17 @@ def _pr_examples() -> list[dict]:
 
 def _example_findings() -> list[dict]:
     """Return every finding of every PR mode example."""
-    return [finding for payload in _pr_examples() for finding in payload["findings"]]
+    return [finding for payload in _pr_examples() for finding in payload.get("findings", [])]
 
 
 class OutputContractExampleTest(unittest.TestCase):
     """The bundle examples pass the validator and show both check field forms."""
 
     def test_bundle_has_pr_example(self):
-        self.assertTrue(_pr_examples(), f"no PR mode VERDICT_JSON example in {BUNDLE_PATH}")
+        examples = _pr_examples()
+        self.assertTrue(examples, f"no PR mode VERDICT_JSON example in {BUNDLE_PATH}")
+        for payload in examples:
+            self.assertIsInstance(payload.get("findings"), list, payload)
 
     def test_examples_pass_validator(self):
         envelope = {"TRUSTED_CONTEXT": {"persona": "freeman", "options": dict(OPTIONS)}}
