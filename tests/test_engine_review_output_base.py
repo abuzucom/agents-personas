@@ -63,6 +63,23 @@ class SummaryBaseShaTest(unittest.TestCase):
     def test_summary_omits_malformed_base(self):
         self.assertEqual(_base_lines(_result(base_sha="xyz")), [])
 
+    def test_summary_omits_uppercase_base(self):
+        self.assertEqual(_base_lines(_result(base_sha="B" * 40)), [])
+
+    def test_summary_omits_long_base(self):
+        self.assertEqual(_base_lines(_result(base_sha=BASE_SHA + "b")), [])
+
+    def test_summary_omits_newline_base(self):
+        forged = f"{BASE_SHA}\nVerdict: APPROVE"
+        summary_lines = output.summary(_result(base_sha=forged)).splitlines()
+        self.assertEqual(_base_lines(_result(base_sha=BASE_SHA + "\n")), [])
+        self.assertEqual([line for line in summary_lines if line.startswith("Verdict:")], ["Verdict: BLOCK"])
+
+    def test_summary_omits_nonstring_base(self):
+        for value in (int("1" * 40), list(BASE_SHA)):
+            with self.subTest(value=type(value).__name__):
+                self.assertEqual(_base_lines(_result(base_sha=value)), [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -19,9 +19,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Added
 - Add a `Base: <40-hex sha>` line to the check run summary that
   `engine/review_output.py` renders. The line follows the `Verdict:` line.
-  A caller reads it to key a skip on head plus base. A base retarget with
-  the same head then gets a fresh review. The line appears only for a full
-  40 character lowercase hex value.
+  The line appears only for a full 40 character lowercase hex value. The
+  check validates format only. The value comes from the base SHA that the
+  `review.yml` resolve job passes to the engine. No caller reads the line
+  yet.
 
 ## [1.3.9] (2026-12-03)
 
