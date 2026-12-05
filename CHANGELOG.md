@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.4.0] (2026-12-05)
+## [1.4.1] (2026-12-05)
 
 ### Added
 - Add the optional `canonical_classes(findings)` persona hook. The hook
@@ -38,6 +38,23 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   check validates format only. The value comes from the base SHA that the
   `review.yml` resolve job passes to the engine. No caller reads the line
   yet.
+- Add `tests/test_freeman_output_contract.py`. The bundle examples must
+  pass the reply validator and name a known check of each class. The
+  examples must show both check field forms. A malformed JSON example or
+  a PR example without a `findings` list fails the test.
+- Add `tests/test_freeman_check_field_rules.py`. The validator rejects a
+  parent class ID with sub-checks in the check field. A sub-check ID and
+  a repeated class ID without sub-checks pass. The `T1.1h` LOW cap still
+  applies.
+
+### Changed
+- State in the Freeman `AUDIT.md` output contract that `class` holds the
+  parent class ID. The `VERDICT_JSON` example pairs class `T1.1` with
+  check `T1.1a`. A second example finding repeats `T1.2` in both fields
+  for a class without sub-checks. The contract states that a parent class
+  ID with sub-checks is never a `check` value. A reply with parent classes
+  in the `check` field ends the review without a verdict. Rebuild
+  `bundles/tests-full.md`.
 
 ### Fixed
 - Accept a Freeman finding with its sub-check ID in the `class` field,
