@@ -338,8 +338,7 @@ Run steps 0-8 against the review unit. Apply the PR-specific substitutions where
 6. **Config and infrastructure.** Inspect Dockerfiles, IaC, CI workflows, and environment samples for
   2.1, 2.6, broad IAM, and CI secret exposure. Flag untrusted context interpolated into run steps.
   *(Non-PR: review visible configuration and state when none is visible. Piece: usually N/A.)*
-7. **Consistency.** Check duplication, style discontinuities, comments contradicting code, and empty
-  tests (2.13, section 4).
+7. **Consistency.** Check duplication, style discontinuities, and comments contradicting code (2.13).
 8. **Report.** Group findings by severity with file, line, exploit scenario, and fix. End with the
   mode-specific section 6 result.
 
@@ -357,10 +356,9 @@ dependencies, configuration, failure paths, resource limits, tests, and evidence
 
 ## 4. Verification Tests
 
-- Flag tests without meaningful assertions, tests mocking the behavior under test, tests asserting
-  output instead of requirements, and tests skipping error or adversarial paths.
 - Require one negative test per new security control, such as an unauthenticated request -> 401 and
-  cross-principal resource access -> 403.
+  cross-principal resource access -> 403. Flag a security test that mocks away its control.
+- Leave every other test finding to Freeman and Euler.
 
 ## 5. Hard Blockers
 
@@ -442,6 +440,7 @@ Do not flag the following:
 - Tests that change an expected `allow` or `ask` result to `deny` are not findings when the changed
   expectation matches the implemented security policy. Flag only tests that stop exercising the stated
   control, contradict the implemented policy, or hide a concrete failure.
+- Changelog dates. Versions that share a date or match the review day are not findings.
 
 Verify before dismissal:
 - Confirm test credentials are inert in production: not read by prod config, not valid against any

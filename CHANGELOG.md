@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.4.1] (2026-12-05)
+## [1.4.2] (2026-12-05)
 
 ### Added
 - Add the optional `canonical_classes(findings)` persona hook. The hook
@@ -71,6 +71,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   previously saw no repeated class and recorded NEEDS-HUMAN. The
   `canonical_classes` hook supersedes the raw class gap that the item
   above describes.
+- Stop Foucault findings on changelog dates. Section 8 of
+  `reviewers/foucault/AUDIT.md` excludes versions that share a date or
+  match the review day. Foucault reported a LOW class 2.13 finding when
+  two versions shared one date. The changelog rules permit that state.
+- Stop Foucault findings on general test quality. Section 4 of
+  `reviewers/foucault/AUDIT.md` keeps negative tests for security
+  controls and security tests that mock away the covered control. Section 4
+  leaves every other test finding to Freeman and Euler. Review step 7
+  no longer checks empty tests. Foucault reported LOW findings on
+  assertion strength and hand-kept copy lists in a policy text test.
 
 ## [1.3.9] (2026-12-03)
 
