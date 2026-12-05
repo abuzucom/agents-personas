@@ -58,9 +58,7 @@ def finding_problems(index: int, finding: dict, review_mode: bool, advisory_allo
     if not isinstance(check, str) or check not in KNOWN_CHECKS:
         return [f"{label} check '{check}' is not an AUDIT.md check. Use a check ID such as T1.1a."]
     problems = []
-    # A class equal to the check ID names the same class. Models repeat the
-    # sub-check ID in this field. The hook runs in a child process and cannot
-    # change the engine payload. The finding therefore stays unchanged.
+    # The class field holds the check ID or its parent class. Both name the same class.
     finding_class = finding.get("class")
     if finding_class not in (check, class_of(check)):
         problems.append(f"{label} check {check} belongs to class {class_of(check)}, not {finding_class}.")
