@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.6.1] (2026-12-05)
+## [1.6.2] (2026-12-05)
 
 ### Added
 - Post a pull request comment when a review fails before a verdict.
@@ -122,6 +122,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   "which" plus "is" or "was" precede the phrase. "The handler treats a
   missing token as not a violation" describes the code and passes. Add
   `tests/test_engine_finding_rule_scope.py`.
+- End a finding block only at a markdown heading of one to six "#"
+  characters and a space. An issue reference such as "#123" or a code
+  line such as "#include" stays inside the block. Add
+  `tests/test_engine_block_heading_end.py`.
 - Tighten the assertions in `tests/test_engine_finding_block_fields.py`.
   Each rejection test names the missing labels. The severity tests read
   the block problem list. An active human approved this test edit under

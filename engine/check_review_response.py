@@ -96,6 +96,9 @@ SELF_DISMISSAL_PATTERN = re.compile(
 REQUIRED_BLOCK_FIELDS = ("What:", "Why it matters:", "Fix:")
 DEFAULT_BLOCK_SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW")
 BULLET_PREFIX_PATTERN = re.compile(r"^(?:[-*+]\s+)")
+# A markdown heading ends a finding block. An issue reference such as "#123"
+# or a code line such as "#include" stays inside the block.
+MARKDOWN_HEADING_PATTERN = re.compile(r"^#{1,6}(?:\s|$)")
 
 
 # A mode with require_coverage opens its report with these three lines. The
@@ -219,7 +222,7 @@ def _block_end(report: list[str], start: int, header: re.Pattern[str]) -> int:
     """
     for index in range(start, len(report)):
         stripped = report[index].strip()
-        if stripped.startswith(("```", "#")) or header.match(report[index]):
+        if stripped.startswith("```") or MARKDOWN_HEADING_PATTERN.match(stripped) or header.match(report[index]):
             return index
     return len(report)
 
