@@ -31,6 +31,8 @@ NO_ACTION_FIXES = (
     "Acceptable as written.",
     "Acceptable as written. If the runtime grows, split the class.",
     "Acceptable as is.",
+    "Acceptable.",
+    "Acceptable. If the module adds a class, select the shard by name.",
     "Acceptable as-is.",
     "No change required.",
     "No changes needed.",
@@ -95,6 +97,10 @@ class NoActionFindingTest(unittest.TestCase):
     def test_rejection_names_report_line(self):
         with self.assertRaisesRegex(validator.ResponseError, r"report line\(s\) 4\b"):
             validator.validate_response(_response(_report("None required.")))
+
+    def test_rejection_offers_rewrite_or_removal(self):
+        with self.assertRaisesRegex(validator.ResponseError, "remove each such block or rewrite its Fix line"):
+            validator.validate_response(_response(_report("None required. Add the missing 401 check.")))
 
     def test_rejection_survives_narration_allowance(self):
         with self.assertRaises(validator.ResponseError):

@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.4.7] (2026-12-05)
+## [1.4.8] (2026-12-05)
 
 ### Added
 - Add the Foucault eval case `security/changelog-same-date-pr`. The
@@ -55,11 +55,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Reject a review reply with a finding that requires no change, for every
   persona. `engine/check_review_response.py` reads each `Fix:` line above
   the final VERDICT line, fenced blocks included. A fix such as "None
-  required", "Acceptable as written", "No change needed", "Nothing to
-  fix", "Not required", "Advisory only", or "N/A" fails the reply. The engine retry note
-  names the report lines and asks the model to remove each block and its
-  VERDICT_JSON entry. A second failure ends the review without a verdict.
-  The narration fallback does not apply. Add
+  required", "Acceptable", "Acceptable as written", "No change needed",
+  "Nothing to fix", "Not required", "Advisory only", or "N/A" fails the
+  reply. The engine retry note names the report lines. The note asks the
+  model to remove a block that needs no change. For a block that needs a
+  change, the note asks the model to remove the block or rewrite its Fix
+  line. A second failure ends the review without a verdict. The rule
+  applies in every mode. The `validate_response` docstring states that
+  `allow_narration` never relaxes it. Add
   `tests/test_engine_no_action_findings.py`.
 - State in the Freeman `AUDIT.md` output contract that `class` holds the
   parent class ID. The `VERDICT_JSON` example pairs class `T1.1` with

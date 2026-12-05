@@ -57,6 +57,7 @@ NO_ACTION_FIX_PATTERN = re.compile(
     r"none\s+(?:required|needed)\b"
     r"|none\s*(?:[.;]|$)"
     r"|acceptable\s+as[\s-]"
+    r"|acceptable\s*(?:[.;]|$)"
     r"|no\s+(?:fix|fixes|change|changes|action|actions)\s+(?:is\s+|are\s+)?(?:required|needed)\b"
     r"|nothing\s+to\s+(?:fix|change)\b"
     r"|not\s+required\b"
@@ -234,6 +235,10 @@ def validate_response(
     require_coverage checks the Mode, Scope, and Unseen opening lines.
     allow_narration skips the narration and coverage checks. The engine uses
     it to keep the findings of a reply that still fails them after its retry.
+
+    A Fix line that requires no change fails the reply in every mode and
+    for every caller. allow_narration never relaxes that rule, so the
+    narration fallback cannot post a finding with no required fix.
     """
     if len(response.encode("utf-8")) > RESPONSE_LIMIT:
         raise ResponseError("response exceeds the configured limit")
@@ -246,7 +251,9 @@ def validate_response(
         numbers = ", ".join(str(number) for number in no_action[:5])
         raise ResponseError(
             f"a finding on report line(s) {numbers} requires no change. A finding needs a required fix. "
-            "Remove each such block and its VERDICT_JSON entry"
+            "For a block that needs no change, remove each such block and its VERDICT_JSON entry. "
+            "For a block that needs a change, remove each such block or rewrite its Fix line to state "
+            "only the required change"
         )
     narration = [] if allow_narration else process_narration_lines(response)
     if narration:
