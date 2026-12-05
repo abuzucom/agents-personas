@@ -2,7 +2,8 @@
 
 The model sometimes fills `class` with the sub-check ID, for example T1.1a,
 where AUDIT.md shows the parent class T1.1. The reply validator accepts that
-value and records the parent class. A class from another family still fails.
+value and leaves the finding unchanged. The engine payload and in-process
+callers then hold the same class. A class from another sub-check still fails.
 An unknown check ID still fails.
 """
 
@@ -49,26 +50,37 @@ def _payload(findings: list) -> dict:
 
 
 class SubcheckClassHookTest(unittest.TestCase):
-    """validate_reply accepts the sub-check ID as the class and records the parent class."""
+    """validate_reply accepts the sub-check ID as the class and leaves the finding unchanged."""
 
     def test_subcheck_class_passes(self):
         payload = _payload([_finding("T1.1a", "T1.1a"), _finding("T1.4b", "T1.4b")])
         self.assertEqual(hooks.validate_reply(payload, "", _envelope()), [])
 
-    def test_subcheck_class_normalizes_parent(self):
+    def test_subcheck_class_stays_unchanged(self):
         payload = _payload([_finding("T1.1a", "T1.1a")])
         hooks.validate_reply(payload, "", _envelope())
-        self.assertEqual(payload["findings"][0]["class"], "T1.1")
+        self.assertEqual(payload["findings"][0], _finding("T1.1a", "T1.1a"))
+
+    def test_parent_class_passes(self):
+        payload = _payload([_finding("T1.1a", "T1.1")])
+        self.assertEqual(hooks.validate_reply(payload, "", _envelope()), [])
+
+    def test_mixed_payload_keeps_classes(self):
+        payload = _payload([_finding("T1.1a", "T1.1a"), _finding("T1.4b", "T1.4")])
+        self.assertEqual(hooks.validate_reply(payload, "", _envelope()), [])
+        self.assertEqual([item["class"] for item in payload["findings"]], ["T1.1a", "T1.4"])
 
     def test_other_subcheck_class_fails(self):
         payload = _payload([_finding("T1.1a", "T1.1b")])
         problems = hooks.validate_reply(payload, "", _envelope())
-        self.assertTrue(any("belongs to class T1.1" in item for item in problems), problems)
+        self.assertEqual(problems, ["finding 1 check T1.1a belongs to class T1.1, not T1.1b."])
 
     def test_unknown_check_still_fails(self):
         payload = _payload([_finding("T1.1z", "T1.1z")])
         problems = hooks.validate_reply(payload, "", _envelope())
-        self.assertTrue(any("T1.1z" in item and "not an AUDIT.md check" in item for item in problems), problems)
+        expected = "finding 1 check 'T1.1z' is not an AUDIT.md check. Use a check ID such as T1.1a."
+        self.assertEqual(problems, [expected])
+        self.assertEqual(payload["findings"][0]["class"], "T1.1z")
 
 
 class SubcheckClassEngineTest(unittest.TestCase):
@@ -92,6 +104,7 @@ VERDICT_JSON: {json.dumps(payload)}
         verdict, result = run_review.validate_reply(response, self.case_path, "PR", FINDING_RULES, PERSONA_DIR)
         self.assertEqual(verdict, "BLOCK")
         self.assertEqual([item["check"] for item in result["findings"]], ["T1.1a", "T1.4b"])
+        self.assertEqual([item["class"] for item in result["findings"]], ["T1.1a", "T1.4b"])
 
 
 if __name__ == "__main__":

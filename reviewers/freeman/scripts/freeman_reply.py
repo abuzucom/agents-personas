@@ -4,7 +4,7 @@ The engine validator checks the verdict line, the VERDICT_JSON shape, and
 the finding_rules key set. This module adds the rules the engine cannot know:
 
 - each check exists and belongs to the finding class
-- a class equal to the check ID passes and becomes the parent class
+- a class equal to the check ID passes and stays unchanged
 - severity caps hold for T7.6, T1.1h, T8.3b, and Advisory classes
 - a PR reply reports Advisory findings only when include_advisory holds true
 - each finding states a consequence
@@ -59,11 +59,10 @@ def finding_problems(index: int, finding: dict, review_mode: bool, advisory_allo
         return [f"{label} check '{check}' is not an AUDIT.md check. Use a check ID such as T1.1a."]
     problems = []
     # A class equal to the check ID names the same class. Models repeat the
-    # sub-check ID in this field. The validator records the parent class.
+    # sub-check ID in this field. The hook runs in a child process and cannot
+    # change the engine payload. The finding therefore stays unchanged.
     finding_class = finding.get("class")
-    if finding_class == check:
-        finding["class"] = class_of(check)
-    elif finding_class != class_of(check):
+    if finding_class not in (check, class_of(check)):
         problems.append(f"{label} check {check} belongs to class {class_of(check)}, not {finding_class}.")
     cap = severity_cap(check)
     severity = finding.get("severity")
