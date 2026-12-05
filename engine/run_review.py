@@ -330,35 +330,79 @@ def narration_fallback(
     )
 
 
-def finding_classes(findings: list) -> set:
-    """Return the class of each finding, or its file when the persona declares no class."""
-    return {str(item.get("class") or item.get("file")) for item in findings if isinstance(item, dict)}
+def _paired_classes(findings: list, canonical: list | None) -> zip:
+    """Pair each finding with its canonical class, or with None when no hook supplied one."""
+    return zip(findings, canonical if canonical is not None else [None] * len(findings))
 
 
-def merge_findings(first: list, second: list) -> list:
-    """Return the first findings plus each second finding with a new class, file, and line."""
+def finding_classes(findings: list, canonical: list | None = None) -> set:
+    """Return the class of each finding, or its file when the persona declares no class.
 
-    def identity(item) -> tuple:
-        return (item.get("class"), item.get("file"), item.get("line")) if isinstance(item, dict) else (repr(item),)
+    A canonical entry from the canonical_classes hook replaces the raw class.
+    """
+    return {
+        str(known or item.get("class") or item.get("file"))
+        for item, known in _paired_classes(findings, canonical)
+        if isinstance(item, dict)
+    }
 
-    seen = {identity(item) for item in first}
-    return list(first) + [item for item in second if identity(item) not in seen]
+
+def merge_findings(
+    first: list, second: list, first_canonical: list | None = None, second_canonical: list | None = None
+) -> list:
+    """Return the first findings plus each second finding with a new class, file, and line.
+
+    A canonical entry from the canonical_classes hook replaces the raw class.
+    """
+
+    def identity(item, known) -> tuple:
+        if not isinstance(item, dict):
+            return (repr(item),)
+        return (known or item.get("class"), item.get("file"), item.get("line"))
+
+    seen = {identity(item, known) for item, known in _paired_classes(first, first_canonical)}
+    return list(first) + [
+        item for item, known in _paired_classes(second, second_canonical) if identity(item, known) not in seen
+    ]
 
 
-def confirm_block(first: ChunkResult, confirmation: ChunkResult) -> ChunkResult:
+def canonical_classes(persona_dir: Path | None, first: list, second: list) -> tuple[list | None, list | None]:
+    """Return the canonical class of each finding of both runs, or None twice without the hook.
+
+    One child process maps the findings of both runs. An entry of None keeps
+    the raw class of that finding.
+    """
+    findings = list(first) + list(second)
+    if not findings:
+        return None, None
+    present, classes = call_hook(persona_dir, "canonical_classes", [findings])
+    if not present:
+        return None, None
+    if not isinstance(classes, list) or len(classes) != len(findings):
+        raise ReviewError("persona hook canonical_classes returned no list with one entry per finding")
+    if not all(entry is None or (isinstance(entry, str) and entry) for entry in classes):
+        raise ReviewError("persona hook canonical_classes returned an entry that is neither a class nor null")
+    return classes[: len(first)], classes[len(first) :]
+
+
+def confirm_block(first: ChunkResult, confirmation: ChunkResult, persona_dir: Path | None = None) -> ChunkResult:
     """Return BLOCK when the confirmation repeats a class, else NEEDS-HUMAN.
 
     Either way the result keeps the findings and reports of both runs. A
     finding that only the confirmation run raised stays visible to a person.
+    A persona canonical_classes hook decides the class of each finding.
     """
     usage = sum_usage([first, confirmation])
-    findings = merge_findings(first.findings, confirmation.findings)
+    first_canonical, second_canonical = canonical_classes(persona_dir, first.findings, confirmation.findings)
+    findings = merge_findings(first.findings, confirmation.findings, first_canonical, second_canonical)
     report = first.report
     runs = []
     if confirmation.report:
         report = f"{first.report}\n{CONFIRMATION_HEADING}\n{confirmation.report}"
         runs = [run_record(FIRST_RUN_LABEL, first), run_record(CONFIRMATION_RUN_LABEL, confirmation)]
-    repeated = finding_classes(first.findings) & finding_classes(confirmation.findings)
+    repeated = finding_classes(first.findings, first_canonical) & finding_classes(
+        confirmation.findings, second_canonical
+    )
     if confirmation.verdict == "BLOCK" and repeated:
         return ChunkResult("BLOCK", findings, report, usage, first.reason, runs)
     reason = (
@@ -381,7 +425,8 @@ def review_confirmed_chunk(
     first = review_chunk(*arguments, require_coverage=coverage)
     if first.verdict != "BLOCK":
         return first
-    return confirm_block(first, review_chunk(*arguments, run_name="confirm", require_coverage=coverage))
+    confirmation = review_chunk(*arguments, run_name="confirm", require_coverage=coverage)
+    return confirm_block(first, confirmation, persona_dir)
 
 
 def sum_usage(results: list[ChunkResult]) -> dict:

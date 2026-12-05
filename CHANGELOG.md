@@ -14,15 +14,29 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.3.10] (2026-12-05)
+## [1.4.0] (2026-12-05)
 
 ### Added
+- Add the optional `canonical_classes(findings)` persona hook. The hook
+  returns one class per finding of a BLOCK and its confirmation run.
+  `engine/run_review.py` runs it in the sandboxed hook child process.
+  `finding_classes()` and `merge_findings()` compare these classes in
+  place of the raw `class` value. An entry of `null` keeps the raw class.
+  A persona without the hook keeps the raw comparison.
+- Add `canonical_classes` to `reviewers/freeman/review_hooks.py`. It maps
+  each finding to the parent class of its `check`. A sub-check ID such as
+  `T1.1a` and its class `T1.1` then compare equal.
 - Add a `Base: <40-hex sha>` line to the check run summary that
   `engine/review_output.py` renders. The line follows the `Verdict:` line.
   The line appears only for a full 40 character lowercase hex value. The
   check validates format only. The value comes from the base SHA that the
   `review.yml` resolve job passes to the engine. No caller reads the line
   yet.
+
+### Fixed
+- Keep a confirmed Freeman BLOCK when one run names the sub-check `T1.1a`
+  and the confirmation run names its class `T1.1`. The confirmation
+  previously saw no repeated class and recorded NEEDS-HUMAN.
 
 ## [1.3.9] (2026-12-03)
 

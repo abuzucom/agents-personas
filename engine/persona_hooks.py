@@ -20,6 +20,12 @@ The engine process never imports the hook file.
 - forced_verdict(context) -> tuple[str, str] | None
   Returns a verdict and its reason that the run takes when it is more
   severe than the chunk verdicts.
+- canonical_classes(findings) -> list[str | None]
+  Returns one class per finding of a BLOCK and its confirmation run. The
+  BLOCK confirmation compares these classes in place of the raw class. A
+  persona that accepts two spellings of one class maps both to one value.
+  An entry of None keeps the raw class. A persona without the hook keeps
+  the raw class of every finding.
 """
 
 from __future__ import annotations
