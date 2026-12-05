@@ -389,12 +389,15 @@ def canonical_classes(persona_dir: Path | None, first: list, second: list) -> tu
     present, classes = call_hook(persona_dir, "canonical_classes", [findings])
     if not present:
         return None, None
-    check_canonical_result(classes, len(findings))
-    return classes[: len(first)], classes[len(first) :]
+    checked = check_canonical_result(classes, len(findings))
+    return checked[: len(first)], checked[len(first) :]
 
 
-def check_canonical_result(classes: object, expected: int) -> None:
-    """Raise ReviewError when a canonical_classes result is not one class or null per finding."""
+def check_canonical_result(classes: object, expected: int) -> list[str | None]:
+    """Return a canonical_classes result after checking it holds one class or null per finding.
+
+    Raise ReviewError with the defect and the recovery action otherwise.
+    """
     if not isinstance(classes, list):
         raise ReviewError(
             f"persona hook canonical_classes returned {type(classes).__name__}, not a list. "
@@ -410,6 +413,7 @@ def check_canonical_result(classes: object, expected: int) -> None:
             raise ReviewError(
                 f"persona hook canonical_classes entry {index} is {entry!r}. Return a nonempty class or null."
             )
+    return classes
 
 
 def confirm_block(first: ChunkResult, confirmation: ChunkResult, persona_dir: Path | None = None) -> ChunkResult:
