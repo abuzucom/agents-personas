@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.6.0] (2026-12-05)
+## [1.6.1] (2026-12-05)
 
 ### Added
 - Post a pull request comment when a review fails before a verdict.
@@ -37,7 +37,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `REQUIRED_BLOCK_FIELDS` list. No manifest key opts in or out.
   The validator fails a reply with a block that lacks one label. The
   retry note names the report line and the missing labels. A block runs
-  until a blank line, a fence, or the next header. A declared
+  past blank lines until a fence, a markdown heading, or the next header.
+  A declared
   `severities` list selects the header tokens. CRITICAL, HIGH, MEDIUM,
   and LOW apply without a declaration. `allow_narration` never relaxes
   the rule. A bare note under a severity header now fails the reply.
@@ -113,6 +114,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   what the code does to that rule. A bare "not a defect" or "not a
   violation", and "not a vulnerability of any kind", still fail the
   reply. Add `tests/test_engine_self_dismissal_scope.py`.
+- Narrow both finding rules to the construction each names. A `Fix:`
+  line fails only when its first sentence is a no-action phrase. "Not
+  required for the API path, but the CLI path needs a check" stays a
+  fix. "None. Add a 401 case." still fails. An impact line fails only
+  when it opens with "not a defect" or when "this", "it", "that", or
+  "which" plus "is" or "was" precede the phrase. "The handler treats a
+  missing token as not a violation" describes the code and passes. Add
+  `tests/test_engine_finding_rule_scope.py`.
+- Tighten the assertions in `tests/test_engine_finding_block_fields.py`.
+  Each rejection test names the missing labels. The severity tests read
+  the block problem list. An active human approved this test edit under
+  Rule 3.
 - State in the Freeman `AUDIT.md` output contract that `class` holds the
   parent class ID. The `VERDICT_JSON` example pairs class `T1.1` with
   check `T1.1a`. A second example finding repeats `T1.2` in both fields

@@ -24,8 +24,22 @@ class FailureRecordTest(unittest.TestCase):
 
     def run_main(self) -> int:
         argv = [
-            "--root", str(self.root), "--persona", "euler", "--mode", "quality", "--repo", str(self.repo),
-            "--base", self.base, "--head", self.head, "--pr-number", "3", "--out-dir", str(self.out),
+            "--root",
+            str(self.root),
+            "--persona",
+            "euler",
+            "--mode",
+            "quality",
+            "--repo",
+            str(self.repo),
+            "--base",
+            self.base,
+            "--head",
+            self.head,
+            "--pr-number",
+            "3",
+            "--out-dir",
+            str(self.out),
         ]
         environment = {"MODEL_CALL_COMMAND": "python adapter/fake.py", "PR_TITLE": "Title", "PR_BODY": "Body"}
         with mock.patch.dict(os.environ, environment):
@@ -38,9 +52,13 @@ class FailureRecordTest(unittest.TestCase):
         self.script("first reply without verdict", "second reply without verdict")
         self.assertEqual(self.run_main(), 1)
         record = self.failure()
-        self.assertEqual([item["reply"] for item in record["attempts"]], [
-            "first reply without verdict", "second reply without verdict",
-        ])
+        self.assertEqual(
+            [item["reply"] for item in record["attempts"]],
+            [
+                "first reply without verdict",
+                "second reply without verdict",
+            ],
+        )
         self.assertTrue(all(item["problem"] for item in record["attempts"]))
         self.assertIn("invalid response after one retry", record["error"])
 

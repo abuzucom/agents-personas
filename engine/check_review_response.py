@@ -50,33 +50,41 @@ PROCESS_NARRATION_PATTERNS = (
     ),
 )
 
-# A finding states a change the author must make. A Fix line that says no
-# change is needed marks a block that is not a finding. Each alternative
-# names one fixed phrase so the pattern cannot backtrack across words.
+# A finding states a change the author must make. A Fix line whose first
+# sentence is a no-action phrase marks a block that is not a finding. The
+# phrase must end at a sentence break or the line end. "Not required for the
+# API path, but the CLI path needs a check" names a change and stays a fix.
+# Each alternative names one fixed phrase so the pattern cannot backtrack
+# across words.
 NO_ACTION_FIX_PATTERN = re.compile(
     r"^\s*(?:[-*+]\s+)?Fix:\s*(?:"
-    r"none\s+(?:required|needed)\b"
-    r"|none\s*(?:[.;]|$)"
-    r"|acceptable\s+as[\s-]"
-    r"|acceptable\s*(?:[.;]|$)"
-    r"|no\s+(?:fix|fixes|change|changes|action|actions)\s+(?:is\s+|are\s+)?(?:required|needed)\b"
-    r"|nothing\s+to\s+(?:fix|change)\b"
-    r"|not\s+required\b"
-    r"|advisory\s+only\b"
-    r"|n/a\b)",
+    r"none(?:\s+(?:required|needed))?"
+    r"|acceptable(?:\s+as\s+written|\s+as\s+is|\s+as-is)?"
+    r"|no\s+(?:fix|fixes|change|changes|action|actions)\s+(?:is\s+|are\s+)?(?:required|needed)"
+    r"|nothing\s+to\s+(?:fix|change)"
+    r"|not\s+required"
+    r"|advisory\s+only"
+    r"|n/a"
+    r")\s*(?:[.;:!]|$)",
     re.IGNORECASE,
 )
 
 # A finding states a defect. An impact line that calls its own finding no
 # defect, no vulnerability, or no violation marks a block that is not a
 # finding. Only the "Why it matters:" field is read: a "What:" line can
-# describe code that wrongly treats input as "not a violation". A phrase
+# describe code that wrongly treats input as "not a violation". The phrase
+# counts as a dismissal only when the finding itself is the subject: the
+# impact opens with it, or "this", "it", "that", or "which" plus "is" or
+# "was" precede it in the same sentence. "The handler treats a missing token
+# as not a violation" describes the code and stays allowed. A phrase
 # followed by "of" and a named rule, such as "not a violation of the
 # policy", describes what the code does to that rule and stays allowed.
 # "of any" still dismisses the finding.
 IMPACT_LABEL_PATTERN = re.compile(r"^\s*(?:[-*+]\s+)?Why it matters:")
+_DISMISSED_FINDING = r"(?:security\s+)?(?:defect|vulnerability|violation|finding)\b(?!\s+of\s+(?!any\b))"
 SELF_DISMISSAL_PATTERN = re.compile(
-    r"\b(?:not|than)\s+an?\s+(?:security\s+)?(?:defect|vulnerability|violation|finding)\b(?!\s+of\s+(?!any\b))"
+    rf"^\s*(?:[-*+]\s+)?Why it matters:\s*not\s+an?\s+{_DISMISSED_FINDING}"
+    rf"|\b(?:this|it|that|which)(?:'s|\s+is|\s+was)\b[^.;]*?\b(?:not|than)\s+an?\s+{_DISMISSED_FINDING}"
     r"|\bno\s+security\s+impact\b",
     re.IGNORECASE,
 )
@@ -203,10 +211,15 @@ def _finding_header_pattern(severities: tuple[str, ...]) -> re.Pattern[str]:
 
 
 def _block_end(report: list[str], start: int, header: re.Pattern[str]) -> int:
-    """Return the index after the last line of the block that starts at start."""
+    """Return the index after the last line of the block that starts at start.
+
+    A blank line stays inside the block: a finding can separate the header
+    and its fields with one. The next finding header, a code fence, or a
+    markdown heading ends the block.
+    """
     for index in range(start, len(report)):
         stripped = report[index].strip()
-        if not stripped or stripped.startswith("```") or header.match(report[index]):
+        if stripped.startswith(("```", "#")) or header.match(report[index]):
             return index
     return len(report)
 

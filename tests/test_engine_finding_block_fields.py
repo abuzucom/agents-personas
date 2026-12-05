@@ -82,7 +82,7 @@ class RequiredFieldsContractTest(unittest.TestCase):
 
     def test_block_fields_key_unknown(self):
         findings = _schema_findings({"block_fields": list(SHARED_FIELDS)})
-        self.assertTrue(any(item.endswith("finding_rules: unknown key 'block_fields'") for item in findings), findings)
+        self.assertEqual(findings, ["foucault mode 'security': finding_rules: unknown key 'block_fields'"])
 
 
 class BlockFieldsEnforcementTest(unittest.TestCase):
@@ -125,17 +125,27 @@ class BlockFieldsEnforcementTest(unittest.TestCase):
 
     def test_prose_severity_word_ignored(self):
         report = "[LOW] items were dismissed during prescan.\n" + COMPLETE_BLOCK
+        self.assertEqual(validator.block_field_problems(report.split("\n"), SEVERITY_RULES), [])
         self.assertEqual(_validate(report)[0], "APPROVE")
 
     def test_undeclared_severity_ignored(self):
-        self.assertEqual(_validate(SAFE_NOTE.replace("[LOW]", "[INFO]"))[0], "APPROVE")
+        note = SAFE_NOTE.replace("[LOW]", "[INFO]")
+        self.assertEqual(validator.block_field_problems(note.split("\n"), SEVERITY_RULES), [])
+        self.assertEqual(_validate(note)[0], "APPROVE")
+
+    def test_declared_severity_checked(self):
+        note = SAFE_NOTE.replace("[LOW]", "[INFO]")
+        self.assertEqual(
+            validator.block_field_problems(note.split("\n"), {"severities": ["INFO"]}),
+            ["report line 1 lacks What:, Why it matters:, Fix:"],
+        )
 
     def test_default_severities_apply(self):
-        with self.assertRaises(validator.ResponseError):
+        with self.assertRaisesRegex(validator.ResponseError, "report line 1 lacks What:, Why it matters:, Fix:"):
             _validate(SAFE_NOTE, {})
 
     def test_rule_absent_rejects_note(self):
-        with self.assertRaisesRegex(validator.ResponseError, "lacks What:"):
+        with self.assertRaisesRegex(validator.ResponseError, "report line 1 lacks What:, Why it matters:, Fix:"):
             validator.validate_response(_response(SAFE_NOTE), "PR")
 
     def test_rejection_survives_narration_allowance(self):
@@ -143,12 +153,9 @@ class BlockFieldsEnforcementTest(unittest.TestCase):
             _validate(SAFE_NOTE, allow_narration=True)
 
     def test_rejection_is_not_narration(self):
-        try:
+        with self.assertRaisesRegex(validator.ResponseError, "report line 1 lacks What:") as caught:
             _validate(SAFE_NOTE)
-        except validator.ResponseError as error:
-            self.assertNotIsInstance(error, validator.NarrationError)
-        else:
-            self.fail("a finding block without fields passed validation")
+        self.assertIs(type(caught.exception), validator.ResponseError)
 
 
 class PersonaPromptTest(unittest.TestCase):
