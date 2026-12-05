@@ -14,6 +14,15 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.10] (2026-12-05)
+
+### Added
+- Add a `Base: <40-hex sha>` line to the check run summary that
+  `engine/review_output.py` renders. The line follows the `Verdict:` line.
+  A caller reads it to key a skip on head plus base. A base retarget with
+  the same head then gets a fresh review. The line appears only for a full
+  40 character lowercase hex value.
+
 ## [1.3.9] (2026-12-03)
 
 ### Added
