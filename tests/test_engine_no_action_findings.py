@@ -1,8 +1,10 @@
-"""Test the shared rule that a finding must carry a required fix.
+"""Test the shared rules that a finding must state a defect and a required fix.
 
-A report block whose Fix line says no change is needed is not a finding.
-engine/check_review_response.py rejects the reply for every persona, so
-the engine retry asks the model to drop that block.
+A report block with a Fix line that requires no change is not a finding.
+A block with a "Why it matters:" line that calls the finding no defect
+is not a finding either. engine/check_review_response.py rejects the
+reply for every persona. The engine retry asks the model to drop or
+rewrite the block.
 """
 
 import importlib.util
@@ -53,12 +55,28 @@ REAL_FIXES = (
 )
 
 
-def _report(fix: str, indent: str = "  ") -> str:
+SELF_DISMISSALS = (
+    "This is a release-process conflict, not a security defect.",
+    "Two versions on one date is not a decrease, so this is not a violation.",
+    "This is a coverage gap, not a defect.",
+    "The failure is loud, so this is more a maintenance coupling than a defect.",
+    "The shard is test-only, so there is no security impact.",
+    "This is NOT A VULNERABILITY in any deployed path.",
+)
+
+REAL_IMPACTS = (
+    "An attacker reads every tenant's invoices.",
+    "The check treats an expired token as valid, so a stolen token never stops working.",
+    "The parser does not reject a defective header, so a smuggled request reaches the backend.",
+)
+
+
+def _report(fix: str, indent: str = "  ", why: str = "one sentence.") -> str:
     """Return one finding block in the shared persona report format."""
     return "\n".join([
         "[LOW] app.py:3 - Short title",
         f"{indent}What: one sentence.",
-        f"{indent}Why it matters: one sentence.",
+        f"{indent}Why it matters: {why}",
         f"{indent}Fix: {fix}",
         f"{indent}Class: 2.13",
     ])
@@ -119,6 +137,39 @@ class NoActionFindingTest(unittest.TestCase):
             with self.subTest(fix=fix):
                 verdict, _payload = validator.validate_response(_response(_report(fix)))
                 self.assertEqual(verdict, "APPROVE")
+
+
+class SelfDismissedFindingTest(unittest.TestCase):
+    """A finding with an impact line that calls the finding no defect fails validation."""
+
+    def test_self_dismissal_rejected(self):
+        for why in SELF_DISMISSALS:
+            with self.subTest(why=why):
+                report = _report("Pass the value as a bound parameter.", why=why)
+                with self.assertRaisesRegex(validator.ResponseError, "states that the finding is not a defect"):
+                    validator.validate_response(_response(report))
+
+    def test_self_dismissal_names_line(self):
+        report = _report("Pass the value as a bound parameter.", why=SELF_DISMISSALS[0])
+        with self.assertRaisesRegex(validator.ResponseError, r"report line\(s\) 3\b"):
+            validator.validate_response(_response(report))
+
+    def test_dismissal_in_what_accepted(self):
+        report = _report("Reject the request.").replace("What: one sentence.", "What: this is not a violation path.")
+        verdict, _payload = validator.validate_response(_response(report))
+        self.assertEqual(verdict, "APPROVE")
+
+    def test_real_impact_accepted(self):
+        for why in REAL_IMPACTS:
+            with self.subTest(why=why):
+                report = _report("Pass the value as a bound parameter.", why=why)
+                verdict, _payload = validator.validate_response(_response(report))
+                self.assertEqual(verdict, "APPROVE")
+
+    def test_dismissal_survives_narration_allowance(self):
+        report = _report("Pass the value as a bound parameter.", why=SELF_DISMISSALS[0])
+        with self.assertRaises(validator.ResponseError):
+            validator.validate_response(_response(report), allow_narration=True)
 
 
 if __name__ == "__main__":

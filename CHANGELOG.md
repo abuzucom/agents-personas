@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.4.8] (2026-12-05)
+## [1.4.9] (2026-12-05)
 
 ### Added
 - Add the Foucault eval case `security/changelog-same-date-pr`. The
@@ -62,7 +62,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   change, the note asks the model to remove the block or rewrite its Fix
   line. A second failure ends the review without a verdict. The rule
   applies in every mode. The `validate_response` docstring states that
-  `allow_narration` never relaxes it. Add
+  `allow_narration` never relaxes it.
+- Reject a review reply with a finding that dismisses itself, for every
+  persona that writes a `Why it matters:` line. A line such as "not a
+  security defect", "not a violation", "more a coupling than a
+  defect", or "no security impact" fails the reply. `What:` lines stay unchecked because
+  a `What:` line can describe code that misclassifies input. The retry
+  note asks the model to remove the block or rewrite the impact line to
+  state the concrete harm. Freeman reports use another field layout and
+  stay outside this check. Add
   `tests/test_engine_no_action_findings.py`.
 - State in the Freeman `AUDIT.md` output contract that `class` holds the
   parent class ID. The `VERDICT_JSON` example pairs class `T1.1` with
