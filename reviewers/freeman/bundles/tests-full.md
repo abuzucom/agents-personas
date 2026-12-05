@@ -362,10 +362,12 @@ The final two lines of a PR report follow this shape:
 
 ```
 VERDICT: APPROVE | BLOCK | NEEDS-HUMAN
-VERDICT_JSON: {"mode": "PR", "verdict": "BLOCK", "findings": [{"severity": "HIGH", "class": "T1.2", "check": "T1.2", "file": "tests/test_fees.py", "line": 12, "title": "Test body holds no assertion", "consequence": "A wrong late fee passes the suite."}]}
+VERDICT_JSON: {"mode": "PR", "verdict": "BLOCK", "findings": [{"severity": "HIGH", "class": "T1.1", "check": "T1.1a", "file": "tests/test_fees.py", "line": 12, "title": "Assertion accepts any fee", "consequence": "A wrong late fee passes the suite."}]}
 ```
 
+- The `class` field holds the parent class ID, for example `T1.1`.
 - The `check` field holds the sub-check ID, for example `T1.1a`. A class without sub-checks repeats its class ID.
+  A parent class ID with sub-checks is never a `check` value.
 - The `findings` array holds every finding the report lists.
 - Each other mode ends on the verdict line from section 0. The `VERDICT_JSON:` line follows with the matching
   `mode` value.

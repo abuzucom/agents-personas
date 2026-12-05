@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.3.11] (2026-12-05)
+## [1.3.12] (2026-12-05)
 
 ### Fixed
 - Accept a Freeman finding with its sub-check ID in the `class` field,
@@ -27,9 +27,19 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   one finding as `T1.1a` and as `T1.1` yields NEEDS-HUMAN in place of
   BLOCK.
 
+### Changed
+- State in the Freeman `AUDIT.md` output contract that `class` holds the
+  parent class ID. The `VERDICT_JSON` example pairs class `T1.1` with
+  check `T1.1a`. The contract states that a parent class ID with
+  sub-checks is never a `check` value. A reply with parent classes in the
+  `check` field ends the review without a verdict. Rebuild
+  `bundles/tests-full.md`.
+
 ### Added
 - Add `tests/test_freeman_subcheck_class.py`. It covers the hook rules
   and the engine `validate_reply` path.
+- Add `tests/test_freeman_output_contract.py`. The bundle example must
+  pass the reply validator and pair a parent class with a sub-check ID.
 - Add a `Base: <40-hex sha>` line to the check run summary that
   `engine/review_output.py` renders. The line follows the `Verdict:` line.
   The line appears only for a full 40 character lowercase hex value. The
