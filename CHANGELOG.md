@@ -14,9 +14,13 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.4.3] (2026-12-05)
+## [1.4.4] (2026-12-05)
 
 ### Added
+- Add the Foucault eval case `security/changelog-same-date-pr`. The
+  patch adds a changelog version on the date of the prior version. The
+  case expects APPROVE with no finding classes. The corpus count test in
+  `tests/test_foucault_eval_extensions.py` now expects 22 security cases.
 - Add the optional `canonical_classes(findings)` persona hook. The hook
   returns one class per finding of a BLOCK and its confirmation run.
   `engine/run_review.py` runs it in the sandboxed hook child process.

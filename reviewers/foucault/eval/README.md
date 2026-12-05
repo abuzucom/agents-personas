@@ -6,7 +6,7 @@ Each mode keeps its cases in `cases/<mode>/<case>/`. A case holds an
 
 | Mode | Delivery | Verdict line | Cases |
 |---|---|---|---|
-| `security` | pull request review | `VERDICT: APPROVE, BLOCK, or NEEDS-HUMAN` | 21 |
+| `security` | pull request review | `VERDICT: APPROVE, BLOCK, or NEEDS-HUMAN` | 22 |
 | `file` | local | `RISK: CRITICAL, HIGH, MEDIUM, LOW, or NONE-FOUND` | 45 |
 | `piece` | local | `RISK (partial): <level>` | 1 |
 | `wholesale` | local | `RISK: CRITICAL, HIGH, MEDIUM, LOW, or NONE-FOUND` | 1 |
