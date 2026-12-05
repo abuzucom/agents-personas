@@ -14,9 +14,22 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.3.10] (2026-12-05)
+## [1.3.11] (2026-12-05)
+
+### Fixed
+- Accept a Freeman finding with its sub-check ID in the `class` field,
+  for example `T1.1a`. `reviewers/freeman/scripts/freeman_reply.py` accepts
+  that value next to the parent class `T1.1`. The finding stays unchanged.
+  A class from another sub-check and an unknown check ID still fail. The
+  Freeman tests review no longer ends without a verdict on this reply
+  shape. `finding_classes()` in `engine/run_review.py` compares raw class
+  values across the first and confirmation runs. A run pair that spells
+  one finding as `T1.1a` and as `T1.1` yields NEEDS-HUMAN in place of
+  BLOCK.
 
 ### Added
+- Add `tests/test_freeman_subcheck_class.py`. It covers the hook rules
+  and the engine `validate_reply` path.
 - Add a `Base: <40-hex sha>` line to the check run summary that
   `engine/review_output.py` renders. The line follows the `Verdict:` line.
   The line appears only for a full 40 character lowercase hex value. The
