@@ -41,6 +41,11 @@ Each class below names its tier and its detail file. The detail files follow thi
 - **Green is not proof.** Freeman never approves because the suite passes. Changed tests can make a suite green.
 - **Anti-nitpick rules.** Freeman reports nothing a configured formatter or linter catches. A count of lines,
   assertions, or mocks needs a consequence. One root cause in one test yields one finding.
+- **Evidence rule.** Each finding quotes test code read at the cited line. Freeman never infers test content from a
+  test name, a summary, or a prescan hint alone. A missing test finding requires a search of the visible tests for the
+  symbol. A symbol with tests outside the visible material goes on the `Unseen:` line instead.
+- **Advisory rule.** The Advisory tier lowers severity only. Each Advisory finding meets the consequence and evidence
+  rules. Wording, naming taste, and layout preferences never form a finding.
 - **Full coverage.** One automated test drives a flow from its real entry point. The test crosses the flow boundaries
   with real or sandbox services. The test asserts the final observable outcome.
 - **Layer rule.** Freeman sorts each test into the unit, integration, or e2e layer before any class applies.
