@@ -149,6 +149,13 @@ each pin bump. A change to the pins alone does not satisfy this rule.
   tools first with `python -m pip install --require-hashes -r
   requirements-dev.txt`. The `Code Lint` workflow runs the same target on
   every pull request.
+- `ruff check engine tools/release_personas.py` and `ruff format --check
+  engine tools/release_personas.py` form the local subset of `make
+  lint-code` that the agent gate allows. The gate runs both ruff commands
+  without a prompt. Both commands cover the engine and the release tool only. `make
+  lint-code` in the `Code Lint` workflow stays the full check. It adds the
+  persona scripts, the persona tests, the eval case exclusion,
+  `--ignore-noqa`, mypy, and yamllint.
 - `python engine/check_reviewers.py` validates every persona manifest.
 - `python scripts/sync.py --check` and `python scripts/check_gate_adoption.py`
   verify the policy copies and the agent gates.

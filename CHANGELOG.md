@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.8.2] (2026-12-06)
+## [1.8.3] (2026-12-06)
 
 ### Added
 - Add `FINDINGS_ONLY_RULE` and `with_findings_only_rule` to
@@ -51,6 +51,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `tests/test_engine_ignore_paths.py`.
 
 ### Changed
+- List `ruff check engine tools/release_personas.py` and `ruff format
+  --check engine tools/release_personas.py` in
+  `docs/project-orientation.md` and `README.md`. The agent gate runs both
+  without a prompt. Both files state that `make lint-code` stays the
+  full check.
 - Replace the `engine/call_model.py` format suffix line that told the
   model to write every line as a finding. The suffix now limits the
   report body to finding blocks and policy sections. It forbids notes in
