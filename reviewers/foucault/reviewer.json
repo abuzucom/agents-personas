@@ -3,7 +3,7 @@
   "function": "security",
   "modes": {
     "security": {
-      "prompt": "AUDIT.md",
+      "prompt": ["AUDIT.md", "FINDINGS.md"],
       "review": true,
       "default": true,
       "json_mode": "PR",
@@ -16,21 +16,21 @@
       }
     },
     "file": {
-      "prompt": "AUDIT.md",
+      "prompt": ["AUDIT.md", "FINDINGS.md"],
       "local": true,
       "json_mode": "File",
       "verdict_line": "RISK",
       "verdicts": ["CRITICAL", "HIGH", "MEDIUM", "LOW", "NONE-FOUND"]
     },
     "piece": {
-      "prompt": "AUDIT.md",
+      "prompt": ["AUDIT.md", "FINDINGS.md"],
       "local": true,
       "json_mode": "Piece",
       "verdict_line": "RISK (partial)",
       "verdicts": ["CRITICAL", "HIGH", "MEDIUM", "LOW", "NONE-FOUND", "NEEDS-HUMAN"]
     },
     "wholesale": {
-      "prompt": "AUDIT.md",
+      "prompt": ["AUDIT.md", "FINDINGS.md"],
       "local": true,
       "json_mode": "Wholesale",
       "verdict_line": "RISK",

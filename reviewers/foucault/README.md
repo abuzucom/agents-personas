@@ -19,8 +19,9 @@ execution path.
 
 ## Policy
 
-[`AUDIT.md`](AUDIT.md) is the review contract. The engine sends it as the
-system prompt. It separates review evidence from trusted context. It defines:
+[`AUDIT.md`](AUDIT.md) is the review contract. The engine sends it with
+[`FINDINGS.md`](FINDINGS.md) as the system prompt. `FINDINGS.md` holds the
+finding admission rules. It separates review evidence from trusted context. It defines:
 
 - **Four review modes.** PR reviews a diff and gates a merge. File reviews one
   file on demand. Piece reviews a fragment with unseen context. Wholesale
