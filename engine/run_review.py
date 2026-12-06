@@ -73,6 +73,9 @@ PR_SET_DUMPABLE = 4
 # stops a hung adapter process.
 ADAPTER_TIMEOUT_SECONDS = 1800
 MAX_PROBLEM_CHARS = 500
+# The ignore_paths problem names at most this many cited files. The retry
+# note stays short when a reply cites many ignored files.
+MAX_CITED_IGNORED_FILES = 5
 # failure.json bounds. Two rejected replies and the error fit one PR comment.
 MAX_FAILURE_REPLY_CHARS = 25_000
 MAX_FAILURE_ERROR_CHARS = 2_000
@@ -258,7 +261,7 @@ def ignored_path_problem(findings: list, ignore_paths: tuple[str, ...]) -> str:
     if not cited:
         return ""
     return (
-        f"findings cite files that the mode's ignore_paths exclude from review: {', '.join(cited[:5])}. "
+        f"findings cite files that the mode's ignore_paths exclude from review: {', '.join(cited[:MAX_CITED_IGNORED_FILES])}. "
         "Remove each such block and its VERDICT_JSON entry"
     )
 
