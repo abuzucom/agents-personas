@@ -60,6 +60,11 @@ system prompt. It separates review evidence from trusted context. It defines:
 | `piece` | Piece | local | `RISK (partial): <level>` or `NEEDS-HUMAN` |
 | `wholesale` | Wholesale | local | `RISK: CRITICAL` to `NONE-FOUND` |
 
+The `security` mode sets `ignore_paths` to `**/CHANGELOG.md` in
+`reviewer.json`. The engine build stage drops every changed changelog before
+the model input exists. The model never receives the path or the patch. An
+ignored file is not unreviewed and never forces `NEEDS-HUMAN`.
+
 ## Running a review
 
 `.github/workflows/foucault-security-review.yml` wraps the engine workflow.

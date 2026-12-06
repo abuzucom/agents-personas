@@ -55,8 +55,19 @@ MODE_KEYS = frozenset({
     "verdict_line",
     "verdicts",
     "require_coverage",
+    "ignore_paths",
     *CAP_CEILINGS,
 })
+# ignore_paths lists repository glob patterns a review mode never reads. The
+# build stage drops each matching changed file before the persona hook, the
+# chunker, and the envelopes. The model never receives its path or patch. An
+# ignored file is not unreviewed, so it never forbids APPROVE. Only the
+# persona manifest sets the list. No caller or pull request input reaches it.
+MAX_IGNORE_PATTERNS = 32
+MAX_IGNORE_PATTERN_CHARS = 256
+# A leading "!" means exclusion in engine/path_filter.py. The prefix stays
+# illegal here so one pattern never reads two ways.
+IGNORE_RESERVED_PREFIXES = ("/", "!")
 # A local mode runs only on a workstation through engine/run_eval.py. Its
 # prompt answers on its own verdict line, for example "RISK: HIGH". A review
 # mode answers on the engine VERDICT line, which the CI validator gates on.
@@ -242,6 +253,30 @@ def verdict_rules(mode: dict) -> tuple[str, tuple[str, ...]]:
     return label, tuple(mode.get("verdicts", DEFAULT_VERDICTS))
 
 
+def _ignore_pattern_problem(pattern: object) -> str | None:
+    """Return why one ignore_paths entry is unusable, or None when it is usable."""
+    if not isinstance(pattern, str) or not pattern.strip() or pattern != pattern.strip():
+        return f"'ignore_paths' entry {pattern!r} must be a non-blank string without surrounding spaces"
+    if len(pattern) > MAX_IGNORE_PATTERN_CHARS or not (pattern.isascii() and pattern.isprintable()):
+        return f"'ignore_paths' entry {pattern!r} must be printable ASCII of 1 to {MAX_IGNORE_PATTERN_CHARS} chars"
+    if pattern.startswith(IGNORE_RESERVED_PREFIXES) or ".." in pattern.split("/"):
+        return f"'ignore_paths' entry {pattern!r} must be a relative glob without '..' or a leading '!'"
+    return None
+
+
+def ignore_path_findings(patterns: object) -> list[str]:
+    """Return schema findings for one mode's ignore_paths list."""
+    if not isinstance(patterns, list) or not 0 < len(patterns) <= MAX_IGNORE_PATTERNS:
+        return [f"'ignore_paths' must be a list of 1 to {MAX_IGNORE_PATTERNS} glob patterns"]
+    problems = (_ignore_pattern_problem(pattern) for pattern in patterns)
+    return [problem for problem in problems if problem]
+
+
+def ignore_patterns(mode: dict) -> tuple[str, ...]:
+    """Return the ignore_paths patterns of one validated mode entry."""
+    return tuple(mode.get("ignore_paths", ()))
+
+
 def _mode_findings(persona_dir: Path, name: str, mode: object) -> list[str]:
     """Return schema findings for one mode entry."""
     label = f"{persona_dir.name} mode '{name}'"
@@ -258,6 +293,8 @@ def _mode_findings(persona_dir: Path, name: str, mode: object) -> list[str]:
             findings.append(f"{label}: '{cap}' must be an integer from 1 to {ceiling}")
     if "finding_rules" in mode:
         findings += [f"{label}: {item}" for item in finding_rule_findings(mode["finding_rules"])]
+    if "ignore_paths" in mode:
+        findings += [f"{label}: {item}" for item in ignore_path_findings(mode["ignore_paths"])]
     if "json_mode" in mode and not _is_printable_ascii(mode["json_mode"]):
         findings.append(f"{label}: 'json_mode' must be printable ASCII of 1 to {MAX_NAME_LENGTH} characters")
     findings += _verdict_key_findings(label, mode)

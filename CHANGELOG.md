@@ -14,6 +14,33 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.0] (2026-12-06)
+
+### Added
+- Add the per-mode `ignore_paths` key to `reviewer.json`. The key holds 1
+  to 32 relative glob patterns. `engine/reviewers.py` rejects a blank,
+  absolute, `..`, or `!` pattern. `engine/build_pr_case.py` drops every
+  matching changed file before the persona hook, the chunker, and the
+  envelopes run. The model never receives the path or the patch.
+  `manifest.json` lists the dropped paths under `ignored`. An ignored file
+  is not unreviewed and never forbids APPROVE. `engine/run_review.py` and
+  the builder command line pass the list from the manifest. Add
+  `tests/test_engine_ignore_paths.py`.
+
+### Changed
+- Set `ignore_paths` to `**/CHANGELOG.md` on the foucault `security`
+  mode. Foucault reported changelog version gaps as findings and
+  observations despite the section 8 exclusion.
+- Narrow the foucault PR report in section 6 of
+  `reviewers/foucault/AUDIT.md`. The report holds only section 2
+  findings, coverage lines, and prior-finding statuses. It omits
+  observations, non-findings, hygiene or release remarks, change-set
+  summaries, and comment on unseen code. Unseen material appears on the
+  `Unseen:` line only.
+- Widen the section 8 exclusion to changelogs, versions, dates, release
+  notes, and digest bookkeeping. A digest that a gate verifies stays in
+  scope under 2.7.
+
 ## [1.6.2] (2026-12-05)
 
 ### Added

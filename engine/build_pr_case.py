@@ -7,6 +7,7 @@ The builder reads the base-to-head diff from git objects and never checks
 out the head. It splits large diffs by file into chunks under the mode's
 byte budget. Binary files, undecodable paths, overlong paths, single files
 over the budget, and files past the chunk limit become unreviewed files.
+Files that match the mode's ignore_paths leave the case before any of that.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ import sys
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 # The engine directory joins the import path, so these imports resolve
@@ -84,6 +85,9 @@ class BuildOptions:
     trusted_options: dict = field(default_factory=dict)
     max_blob_bytes: int = MAX_HEAD_BLOB_BYTES
     max_tree_bytes: int = MAX_HEAD_TREE_BYTES
+    # The mode's ignore_paths globs from reviewer.json. Matching files never
+    # reach the hook, the chunks, or the envelopes.
+    ignore_paths: tuple[str, ...] = ()
 
 
 def run_git(repo: Path, *args: str, stdin: bytes | None = None) -> bytes:
@@ -177,6 +181,32 @@ def read_diff(options: BuildOptions) -> tuple[list[str], set[str], dict[str, str
         if path not in binary
     }
     return paths + undecodable, binary, patches, undecodable
+
+
+def is_ignored(path: str, patterns: tuple[str, ...]) -> bool:
+    """Return whether one changed path matches any ignore_paths glob.
+
+    full_match lets "**" cross directory levels and match zero of them, so
+    "**/CHANGELOG.md" covers the root file and every nested one.
+    """
+    return any(PurePosixPath(path).full_match(pattern) for pattern in patterns)
+
+
+def drop_ignored(
+    patterns: tuple[str, ...], changed: list[str], binary: set[str], patches: dict[str, str], undecodable: list[str]
+) -> tuple[list[str], set[str], dict[str, str], list[str], list[str]]:
+    """Return the diff parts without ignored paths, then the ignored paths."""
+    ignored = [path for path in changed if is_ignored(path, patterns)]
+    if not ignored:
+        return changed, binary, patches, undecodable, []
+    dropped = set(ignored)
+    return (
+        [path for path in changed if path not in dropped],
+        binary - dropped,
+        {path: patch for path, patch in patches.items() if path not in dropped},
+        [path for path in undecodable if path not in dropped],
+        sorted(ignored),
+    )
 
 
 def split_unreviewable(patches: dict[str, str]) -> tuple[dict[str, str], list[str]]:
@@ -456,7 +486,7 @@ def write_json(path: Path, data: object) -> None:
 def build(options: BuildOptions) -> None:
     """Write envelopes and manifest.json to the output directory."""
     validate_options(options)
-    changed, binary, patches, undecodable = read_diff(options)
+    changed, binary, patches, undecodable, ignored = drop_ignored(options.ignore_paths, *read_diff(options))
     patches, unreviewable = split_unreviewable(patches)
     hook_context = collect_case_context(options, changed, patches)
     # The skeleton holds every context item, so each chunk subset fits too.
@@ -503,6 +533,7 @@ def build(options: BuildOptions) -> None:
             "head_sha": options.head,
             "changed_files": changed,
             "unreviewed": unreviewed,
+            "ignored": ignored,
             "chunks": manifest_chunks,
         },
     )
@@ -540,7 +571,8 @@ def main(argv: list[str]) -> int:
     try:
         _persona_dir, manifest = reviewers.load_persona(args.root, args.persona)
         reviewers.resolve_review_modes(manifest, args.mode)
-        caps = reviewers.resolve_caps(manifest["modes"][args.mode], requested)
+        mode_entry = manifest["modes"][args.mode]
+        caps = reviewers.resolve_caps(mode_entry, requested)
         for name in caps["clamped"]:
             sys.stderr.write(f"notice: requested {name} exceeds the mode cap. The mode cap applies.\n")
         build(
@@ -556,6 +588,7 @@ def main(argv: list[str]) -> int:
                 pr_number=args.pr_number,
                 max_chunks=caps["max_chunks"],
                 max_envelope_bytes=caps["max_envelope_bytes"],
+                ignore_paths=reviewers.ignore_patterns(mode_entry),
             )
         )
     except (ValueError, RuntimeError) as error:
