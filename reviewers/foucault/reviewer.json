@@ -8,6 +8,7 @@
       "default": true,
       "json_mode": "PR",
       "require_coverage": true,
+      "ignore_paths": ["**/CHANGELOG.md"],
       "finding_rules": {
         "keys": ["severity", "class", "file", "line", "title"],
         "severities": ["CRITICAL", "HIGH", "MEDIUM", "LOW"],

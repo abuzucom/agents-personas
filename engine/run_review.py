@@ -511,6 +511,7 @@ def build_case(
     hooks=None,
     persona_options: dict | None = None,
     trusted_options: dict | None = None,
+    ignore_paths: tuple[str, ...] = (),
 ) -> dict:
     """Build the envelopes and return the case manifest."""
     case_dir = options.out_dir / "case"
@@ -530,6 +531,7 @@ def build_case(
             hooks=hooks,
             persona_options=persona_options or {},
             trusted_options=trusted_options or {},
+            ignore_paths=ignore_paths,
         )
     )
     return json.loads((case_dir / "manifest.json").read_text(encoding="utf-8"))
@@ -589,7 +591,8 @@ def run_mode(options: RunOptions) -> dict:
     else:
         # The parent never imports the hook file. case_context runs in a child.
         trusted = reviewers.trusted_option_values(manifest, persona_options)
-        case = build_case(options, caps, ChildHooks(persona_dir), persona_options, trusted)
+        ignored = reviewers.ignore_patterns(entry)
+        case = build_case(options, caps, ChildHooks(persona_dir), persona_options, trusted, ignored)
     if options.stage == "build":
         return {"stage": "build", "chunks": len(case["chunks"]), "unreviewed": case["unreviewed"]}
     prompt_text = reviewers.load_prompt(persona_dir, entry["prompt"])
