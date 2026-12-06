@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.7.0] (2026-12-06)
+## [1.7.1] (2026-12-06)
 
 ### Added
 - Add the per-mode `ignore_paths` key to `reviewer.json`. The key holds 1
@@ -28,6 +28,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `tests/test_engine_ignore_paths.py`.
 
 ### Changed
+- List `ruff check engine tools/release_personas.py` and `ruff format
+  --check engine tools/release_personas.py` in
+  `docs/project-orientation.md` and `README.md`. The agent gate runs both
+  without a prompt. `README.md` explains that `make lint-code` stays the
+  full check.
 - Set `ignore_paths` to `**/CHANGELOG.md` on the foucault `security`
   mode. Foucault reported changelog version gaps as findings and
   observations despite the section 8 exclusion.
