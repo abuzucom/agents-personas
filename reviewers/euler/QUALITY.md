@@ -361,6 +361,7 @@ Do not flag the following:
   contract. Use M14 for that case.
 - Rules a configured formatter or linter enforces in this repository.
 - Generated, vendored, and lockfile content, except for D1 and D2.
+- Changelogs, versions, dates, release notes, and digest bookkeeping.
 - Test fixtures that deliberately contain the flagged pattern.
 - Intentional changes that align with documented pull request requirements or commits, unless violating hard rules.
 - Prescan candidates dismissed after verification or clear from context.
