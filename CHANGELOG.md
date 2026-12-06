@@ -14,9 +14,32 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.7.0] (2026-12-06)
+## [1.8.2] (2026-12-06)
 
 ### Added
+- Add `FINDINGS_ONLY_RULE` and `with_findings_only_rule` to
+  `engine/envelope.py`. `engine/run_review.py` appends the rule to every
+  persona prompt before any model adapter runs. A finding block reports
+  one defect that needs a change. Notes, observations, reasoning, and
+  confirmations stay out of the report. A caller adapter that skips the
+  `engine/call_model.py` suffix still hands the rule to its model. Add
+  `tests/test_engine_findings_only_rule.py`.
+- Reject note blocks in `engine/check_review_response.py` for every
+  persona. A Fix line that opens with "No change required" plus
+  "unless", "if", "when", "while", "beyond", "except", or "other than"
+  fails. A Fix line that opens with "Confirm", "Consider", or
+  "Optionally" fails. An impact sentence that opens with "No defect",
+  "No vulnerability", or "No violation" fails unless a "but" clause in
+  that sentence names a harm. A Fix line that opens with "Verify" still
+  passes. Add `tests/test_engine_note_findings.py`.
+- Reject a finding that cites a file the mode's `ignore_paths` list
+  excludes. `engine/run_review.py` checks each reply with the same glob
+  matcher the build stage uses. The model never received such a file. The
+  single retry asks the model to remove the block. Add
+  `tests/test_engine_ignored_path_findings.py` and
+  `tests/test_engine_ignored_path_mixed.py`. A reply that mixes a reviewed
+  file and an ignored file names only the ignored file. The
+  `MAX_CITED_IGNORED_FILES` constant caps the cited files in the message.
 - Add the per-mode `ignore_paths` key to `reviewer.json`. The key holds 1
   to 32 relative glob patterns. `engine/reviewers.py` rejects a blank,
   absolute, `..`, or `!` pattern. `engine/build_pr_case.py` drops every
@@ -28,6 +51,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `tests/test_engine_ignore_paths.py`.
 
 ### Changed
+- Replace the `engine/call_model.py` format suffix line that told the
+  model to write every line as a finding. The suffix now limits the
+  report body to finding blocks and policy sections. It forbids notes in
+  finding blocks and allows an empty findings array.
 - Set `ignore_paths` to `**/CHANGELOG.md` on the foucault `security`
   mode. Foucault reported changelog version gaps as findings and
   observations despite the section 8 exclusion.

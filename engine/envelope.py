@@ -48,6 +48,29 @@ def cap_text(text: str, limit: int) -> tuple[str, bool]:
     return text[:limit] + TRUNCATION_MARKER, True
 
 
+# A model told not to narrate can store its notes as finding blocks instead.
+# run_review.py appends this rule to every persona prompt before any model
+# adapter runs. A caller adapter that skips the call_model.py suffix still
+# hands the rule to its model. check_review_response.py rejects the note
+# blocks this rule forbids.
+FINDINGS_ONLY_RULE = (
+    "Findings-only rule: a finding block reports one defect in the reviewed "
+    "code that the author must change. Its Fix line states that required "
+    "change. Finding blocks are not a place for notes, observations, "
+    "reasoning, confirmations that code is correct, or remarks that need no "
+    "change. Leave every such thought out of the report. Never turn a thought "
+    "into a finding block to keep it. When no defect needs a change, write no "
+    "finding block and send an empty findings array. A clean report is valid."
+)
+
+
+def with_findings_only_rule(system_prompt: str) -> str:
+    """Return the persona prompt with the findings-only rule appended once."""
+    if FINDINGS_ONLY_RULE in system_prompt:
+        return system_prompt
+    return f"{system_prompt.rstrip()}\n\n{FINDINGS_ONLY_RULE}\n"
+
+
 def with_fence_rule(system_prompt: str) -> str:
     """Return the persona prompt with the untrusted input rule appended once."""
     if FENCE_RULE in system_prompt:
