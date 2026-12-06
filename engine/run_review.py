@@ -247,6 +247,22 @@ def call_hook(
     return True, output["result"]
 
 
+def ignored_path_problem(findings: list, ignore_paths: tuple[str, ...]) -> str:
+    """Return why findings cite a file the mode ignores, or an empty string.
+
+    The build stage drops every ignore_paths match before the envelopes, so
+    the model never received the cited file. A finding on it reports
+    material outside the review.
+    """
+    cited = sorted({item["file"] for item in findings if build_pr_case.is_ignored(item["file"], ignore_paths)})
+    if not cited:
+        return ""
+    return (
+        f"findings cite files that the mode's ignore_paths exclude from review: {', '.join(cited[:5])}. "
+        "Remove each such block and its VERDICT_JSON entry"
+    )
+
+
 def validate_reply(
     response: str,
     case_path: Path,
@@ -255,11 +271,15 @@ def validate_reply(
     persona_dir: Path | None = None,
     allow_narration: bool = False,
     require_coverage: bool = False,
+    ignore_paths: tuple[str, ...] = (),
 ) -> tuple[str, dict]:
     """Return the verdict and payload of a reply that passes the engine and persona checks."""
     verdict, payload = check_review_response.validate_response(
         response, json_mode, finding_rules, allow_narration, require_coverage
     )
+    problem = ignored_path_problem(payload["findings"], ignore_paths)
+    if problem:
+        raise check_review_response.ResponseError(problem)
     sent = json.loads(case_path.read_text(encoding="utf-8"))
     present, problems = call_hook(persona_dir, "validate_reply", [payload, response, sent])
     if not present:
@@ -280,6 +300,7 @@ def review_chunk(
     persona_dir: Path | None = None,
     run_name: str = "",
     require_coverage: bool = False,
+    ignore_paths: tuple[str, ...] = (),
 ) -> ChunkResult:
     """Review one envelope with at most one retry after an invalid reply."""
     work = case_path.parent
@@ -301,7 +322,13 @@ def review_chunk(
             raise ReviewError(f"model command failed with exit code {completed.returncode}: {diagnostics}")
         try:
             verdict, payload = validate_reply(
-                completed.stdout, case_path, json_mode, finding_rules, persona_dir, require_coverage=require_coverage
+                completed.stdout,
+                case_path,
+                json_mode,
+                finding_rules,
+                persona_dir,
+                require_coverage=require_coverage,
+                ignore_paths=ignore_paths,
             )
         except check_review_response.ResponseError as error:
             problem = str(error)[:MAX_PROBLEM_CHARS]
@@ -312,7 +339,9 @@ def review_chunk(
             continue
         return ChunkResult(verdict, payload["findings"], completed.stdout, read_usage(usage_path))
     if narrated is not None:
-        return narration_fallback(narrated, case_path, json_mode, finding_rules, persona_dir, problem, attempts)
+        return narration_fallback(
+            narrated, case_path, json_mode, finding_rules, persona_dir, problem, attempts, ignore_paths
+        )
     raise ReviewError(f"invalid response after one retry: {problem}", attempts)
 
 
@@ -324,6 +353,7 @@ def narration_fallback(
     persona_dir: Path | None,
     problem: str,
     attempts: list[dict] | None = None,
+    ignore_paths: tuple[str, ...] = (),
 ) -> ChunkResult:
     """Return NEEDS-HUMAN with the findings of a retry that failed only on narration or coverage.
 
@@ -333,7 +363,7 @@ def narration_fallback(
     response, usage_path = narrated
     try:
         _verdict, payload = validate_reply(
-            response, case_path, json_mode, finding_rules, persona_dir, allow_narration=True
+            response, case_path, json_mode, finding_rules, persona_dir, allow_narration=True, ignore_paths=ignore_paths
         )
     except check_review_response.ResponseError as error:
         raise ReviewError(f"invalid response after one retry: {problem}; {error}", attempts) from error
@@ -471,11 +501,11 @@ def review_confirmed_chunk(
 ) -> ChunkResult:
     """Review one envelope and confirm a BLOCK with one more run."""
     arguments = (options, system_prompt, case_path, entry.get("json_mode"), entry.get("finding_rules"), persona_dir)
-    coverage = bool(entry.get("require_coverage"))
-    first = review_chunk(*arguments, require_coverage=coverage)
+    checks = {"require_coverage": bool(entry.get("require_coverage")), "ignore_paths": reviewers.ignore_patterns(entry)}
+    first = review_chunk(*arguments, **checks)
     if first.verdict != "BLOCK":
         return first
-    confirmation = review_chunk(*arguments, run_name="confirm", require_coverage=coverage)
+    confirmation = review_chunk(*arguments, run_name="confirm", **checks)
     return confirm_block(first, confirmation, persona_dir)
 
 

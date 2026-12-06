@@ -31,6 +31,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   impact line that opens with "No defect", "No vulnerability", or "No
   violation" fails. A Fix line that opens with "Verify" still passes. Add
   `tests/test_engine_note_findings.py`.
+- Reject a finding that cites a file the mode's `ignore_paths` list
+  excludes. `engine/run_review.py` checks each reply with the same glob
+  matcher the build stage uses. The model never received such a file. The
+  single retry asks the model to remove the block. Add
+  `tests/test_engine_ignored_path_findings.py`.
 - Add the per-mode `ignore_paths` key to `reviewer.json`. The key holds 1
   to 32 relative glob patterns. `engine/reviewers.py` rejects a blank,
   absolute, `..`, or `!` pattern. `engine/build_pr_case.py` drops every
