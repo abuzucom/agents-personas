@@ -10,6 +10,7 @@ fields such as severity and class stay with the persona.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import re
 import sys
@@ -48,6 +49,56 @@ PROCESS_NARRATION_PATTERNS = (
         re.IGNORECASE,
     ),
 )
+
+# A finding states a change the author must make. A Fix line whose first
+# sentence is a no-action phrase marks a block that is not a finding. The
+# phrase must end at a sentence break or the line end. "Not required for the
+# API path, but the CLI path needs a check" names a change and stays a fix.
+# Each alternative names one fixed phrase so the pattern cannot backtrack
+# across words.
+NO_ACTION_FIX_PATTERN = re.compile(
+    r"^\s*(?:[-*+]\s+)?Fix:\s*(?:"
+    r"none(?:\s+(?:required|needed))?"
+    r"|acceptable(?:\s+as\s+written|\s+as\s+is|\s+as-is)?"
+    r"|no\s+(?:fix|fixes|change|changes|action|actions)\s+(?:is\s+|are\s+)?(?:required|needed)"
+    r"|nothing\s+to\s+(?:fix|change)"
+    r"|not\s+required"
+    r"|advisory\s+only"
+    r"|n/a"
+    r")\s*(?:[.;:!]|$)",
+    re.IGNORECASE,
+)
+
+# A finding states a defect. An impact line that calls its own finding no
+# defect, no vulnerability, or no violation marks a block that is not a
+# finding. Only the "Why it matters:" field is read: a "What:" line can
+# describe code that wrongly treats input as "not a violation". The phrase
+# counts as a dismissal only when the finding itself is the subject: the
+# impact opens with it, or "this", "it", "that", or "which" plus "is" or
+# "was" precede it in the same sentence. "The handler treats a missing token
+# as not a violation" describes the code and stays allowed. A phrase
+# followed by "of" and a named rule, such as "not a violation of the
+# policy", describes what the code does to that rule and stays allowed.
+# "of any" still dismisses the finding.
+IMPACT_LABEL_PATTERN = re.compile(r"^\s*(?:[-*+]\s+)?Why it matters:")
+_DISMISSED_FINDING = r"(?:security\s+)?(?:defect|vulnerability|violation|finding)\b(?!\s+of\s+(?!any\b))"
+SELF_DISMISSAL_PATTERN = re.compile(
+    rf"^\s*(?:[-*+]\s+)?Why it matters:\s*not\s+an?\s+{_DISMISSED_FINDING}"
+    rf"|\b(?:this|it|that|which)(?:'s|\s+is|\s+was)\b[^.;]*?\b(?:not|than)\s+an?\s+{_DISMISSED_FINDING}"
+    r"|\bno\s+security\s+impact\b",
+    re.IGNORECASE,
+)
+
+# A finding block opens with "[SEVERITY] path:line". The location check
+# keeps prose such as "[LOW] items were dismissed" from opening a block.
+# Every block in every persona reply carries the three fields. The list is
+# fixed here so no persona manifest can relax it.
+REQUIRED_BLOCK_FIELDS = ("What:", "Why it matters:", "Fix:")
+DEFAULT_BLOCK_SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW")
+BULLET_PREFIX_PATTERN = re.compile(r"^(?:[-*+]\s+)")
+# A markdown heading ends a finding block. An issue reference such as "#123"
+# or a code line such as "#include" stays inside the block.
+MARKDOWN_HEADING_PATTERN = re.compile(r"^#{1,6}(?:\s|$)")
 
 
 # A mode with require_coverage opens its report with these three lines. The
@@ -132,6 +183,74 @@ def process_narration_lines(response: str) -> list[int]:
     return narration
 
 
+def _report_lines(lines: list[str]) -> list[str]:
+    """Return every line above the final VERDICT line, fenced blocks included.
+
+    Personas often fence the whole report, so fences do not end the scan.
+    """
+    indexes = _verdict_indexes(lines)
+    return lines[: indexes[-1]] if indexes else lines
+
+
+def no_action_fix_lines(lines: list[str]) -> list[int]:
+    """Return report line numbers with a Fix line that requires no change."""
+    return [index + 1 for index, line in enumerate(_report_lines(lines)) if NO_ACTION_FIX_PATTERN.match(line)]
+
+
+def self_dismissal_lines(lines: list[str]) -> list[int]:
+    """Return report line numbers with an impact line that says the finding is not a defect."""
+    return [
+        index + 1
+        for index, line in enumerate(_report_lines(lines))
+        if IMPACT_LABEL_PATTERN.match(line) and SELF_DISMISSAL_PATTERN.search(line)
+    ]
+
+
+@functools.lru_cache(maxsize=16)
+def _finding_header_pattern(severities: tuple[str, ...]) -> re.Pattern[str]:
+    """Return the pattern of a finding block header for these severities."""
+    tokens = "|".join(re.escape(severity) for severity in severities)
+    return re.compile(rf"^\s*(?:[-*+]\s+)?\[(?:{tokens})\]\s+`?[^\s`]+:\d")
+
+
+def _block_end(report: list[str], start: int, header: re.Pattern[str]) -> int:
+    """Return the index after the last line of the block that starts at start.
+
+    A blank line stays inside the block: a finding can separate the header
+    and its fields with one. The next finding header, a code fence, or a
+    markdown heading ends the block.
+    """
+    for index in range(start, len(report)):
+        stripped = report[index].strip()
+        if stripped.startswith("```") or MARKDOWN_HEADING_PATTERN.match(stripped) or header.match(report[index]):
+            return index
+    return len(report)
+
+
+def _field_label(line: str) -> str:
+    """Return a block line without its indent and list bullet."""
+    return BULLET_PREFIX_PATTERN.sub("", line.strip(), count=1)
+
+
+def block_field_problems(lines: list[str], rules: dict[str, Any] | None) -> list[str]:
+    """Return one problem per finding block that lacks a REQUIRED_BLOCK_FIELDS label."""
+    header = _finding_header_pattern(tuple((rules or {}).get("severities") or DEFAULT_BLOCK_SEVERITIES))
+    report = _report_lines(lines)
+    problems = []
+    index = 0
+    while index < len(report):
+        if not header.match(report[index]):
+            index += 1
+            continue
+        end = _block_end(report, index + 1, header)
+        labels = [_field_label(line) for line in report[index + 1 : end]]
+        missing = [field for field in REQUIRED_BLOCK_FIELDS if not any(label.startswith(field) for label in labels)]
+        if missing:
+            problems.append(f"report line {index + 1} lacks {', '.join(missing)}")
+        index = end
+    return problems
+
+
 def coverage_problem(lines: list[str], expected_mode: str | None = None) -> str:
     """Return why the report opening breaks the coverage contract, or an empty string."""
     opening = [line.strip() for line in lines if line.strip()][: len(COVERAGE_LABELS) + 1]
@@ -207,6 +326,13 @@ def validate_response(
     require_coverage checks the Mode, Scope, and Unseen opening lines.
     allow_narration skips the narration and coverage checks. The engine uses
     it to keep the findings of a reply that still fails them after its retry.
+
+    A Fix line that requires no change, or a "Why it matters:" line that
+    calls its finding no defect, fails the reply in every mode and for
+    every caller. allow_narration never relaxes that rule, so the
+    narration fallback cannot post a finding with no required fix.
+    Every finding block must carry each REQUIRED_BLOCK_FIELDS label under
+    the same rule.
     """
     if len(response.encode("utf-8")) > RESPONSE_LIMIT:
         raise ResponseError("response exceeds the configured limit")
@@ -214,6 +340,29 @@ def validate_response(
     verdict = _last_verdict(lines)
     payload = _parse_json_line(lines)
     _validate_payload(payload, verdict, expected_mode, finding_rules)
+    no_action = no_action_fix_lines(lines)
+    if no_action:
+        numbers = ", ".join(str(number) for number in no_action[:5])
+        raise ResponseError(
+            f"a finding on report line(s) {numbers} requires no change. A finding needs a required fix. "
+            "For a block that needs no change, remove each such block and its VERDICT_JSON entry. "
+            "For a block that needs a change, remove each such block or rewrite its Fix line to state "
+            "only the required change"
+        )
+    dismissed = self_dismissal_lines(lines)
+    if dismissed:
+        numbers = ", ".join(str(number) for number in dismissed[:5])
+        raise ResponseError(
+            f"the impact line on report line(s) {numbers} states that the finding is not a defect. "
+            "Remove each such block and its VERDICT_JSON entry, or rewrite the impact line to state the concrete harm"
+        )
+    incomplete = block_field_problems(lines, finding_rules)
+    if incomplete:
+        raise ResponseError(
+            f"finding blocks lack required fields: {'; '.join(incomplete[:5])}. "
+            f"Every finding states {', '.join(REQUIRED_BLOCK_FIELDS)} with a defect and a required fix. "
+            "Remove a block that reports no defect and its VERDICT_JSON entry, or add the missing fields"
+        )
     narration = [] if allow_narration else process_narration_lines(response)
     if narration:
         numbers = ", ".join(str(number) for number in narration[:5])

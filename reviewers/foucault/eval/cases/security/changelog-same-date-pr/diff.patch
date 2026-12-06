@@ -1,0 +1,24 @@
+--- a/docs/usage.md
++++ b/docs/usage.md
+@@ -12,6 +12,6 @@ Run the report command from the project root.
+
+ ```console
+-report --format txt
++report --format text
+ ```
+
+ The command writes the report to standard output.
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -10,5 +10,11 @@ change renames that day's heading to the new version and merges its items
+ into the entry. Dates never decrease.
+
++## [2.75.9] (2026-12-05)
++
++### Fixed
++- Correct the `--format` value in the usage guide. The command accepts
++  `text`, not `txt`.
++
+ ## [2.75.8] (2026-12-05)
+
+ ### Added

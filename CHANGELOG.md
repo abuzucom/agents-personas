@@ -14,9 +14,50 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.4.1] (2026-12-05)
+## [1.6.2] (2026-12-05)
 
 ### Added
+- Post a pull request comment when a review fails before a verdict.
+  `engine/run_review.py` writes `failure.json` for every error that ends
+  a mode without a verdict. The record holds each rejected model reply
+  and its rejection reason. `engine/review_output.py --failure` renders
+  it as a comment that fences every reply and engine error. The comment
+  opens with its own `persona-review-failed` marker. A later successful
+  run on the same head still posts its review.
+  `.github/workflows/review.yml` renders and posts the comment, and
+  uploads `failure.json` as an artifact. The check run stays failed. No
+  rejected reply becomes a finding or an annotation. The run still exits
+  1 and writes no `result.json`. Add
+  `tests/test_engine_failure_record.py`,
+  `tests/test_review_output_failure.py`, and
+  `tests/test_review_workflow_failure_comment.py`.
+- Require `What:`, `Why it matters:`, and `Fix:` in every
+  `[SEVERITY] path:line` finding block of every persona reply.
+  `engine/check_review_response.py` holds the fixed
+  `REQUIRED_BLOCK_FIELDS` list. No manifest key opts in or out.
+  The validator fails a reply with a block that lacks one label. The
+  retry note names the report line and the missing labels. A block runs
+  past blank lines until a fence, a markdown heading, or the next header.
+  A declared
+  `severities` list selects the header tokens. CRITICAL, HIGH, MEDIUM,
+  and LOW apply without a declaration. `allow_narration` never relaxes
+  the rule. A bare note under a severity header now fails the reply.
+  Foucault reported such notes on code it found unchanged or safe. Add
+  `tests/test_engine_finding_block_fields.py`. The test also requires
+  every review prompt to name the three labels.
+- Give Freeman the shared finding block in section 7 of
+  `reviewers/freeman/AUDIT.md`. `Why it matters:` carries the
+  consequence. The JSON `consequence` field stays and restates that
+  line. Rebuild `bundles/tests-full.md`. Add the same block to
+  `reviewers/_template/PROMPT.md`.
+- Add the Foucault eval case `security/changelog-same-date-pr`. The
+  patch adds a changelog version on the date of the prior version. The
+  case expects APPROVE with no finding classes.
+- Add the Foucault eval case `security/test-only-pr`. The patch adds
+  only a test file with a loose assertion and a mocked helper. The case
+  expects APPROVE with no finding classes. The corpus count test in
+  `tests/test_foucault_eval_extensions.py` now expects 23 security cases
+  and 70 cases in all.
 - Add the optional `canonical_classes(findings)` persona hook. The hook
   returns one class per finding of a BLOCK and its confirmation run.
   `engine/run_review.py` runs it in the sandboxed hook child process.
@@ -48,6 +89,47 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   applies.
 
 ### Changed
+- Reject a review reply with a finding that requires no change, for every
+  persona. `engine/check_review_response.py` reads each `Fix:` line above
+  the final VERDICT line, fenced blocks included. A fix such as "None
+  required", "Acceptable", "Acceptable as written", "No change needed",
+  "Nothing to fix", "Not required", "Advisory only", or "N/A" fails the
+  reply. The engine retry note names the report lines. The note asks the
+  model to remove a block that needs no change. For a block that needs a
+  change, the note asks the model to remove the block or rewrite its Fix
+  line. A second failure ends the review without a verdict. The rule
+  applies in every mode. The `validate_response` docstring states that
+  `allow_narration` never relaxes it.
+- Reject a review reply with a finding that dismisses itself, for every
+  persona that writes a `Why it matters:` line. A line such as "not a
+  security defect", "not a violation", "more a coupling than a
+  defect", or "no security impact" fails the reply. `What:` lines stay unchecked because
+  a `What:` line can describe code that misclassifies input. The retry
+  note asks the model to remove the block or rewrite the impact line to
+  state the concrete harm. Freeman reports use the same block and get
+  the same check. Add
+  `tests/test_engine_no_action_findings.py`.
+- Accept an impact line that names the rule a phrase applies to, such
+  as "not a violation of the tenant boundary". The phrase describes
+  what the code does to that rule. A bare "not a defect" or "not a
+  violation", and "not a vulnerability of any kind", still fail the
+  reply. Add `tests/test_engine_self_dismissal_scope.py`.
+- Narrow both finding rules to the construction each names. A `Fix:`
+  line fails only when its first sentence is a no-action phrase. "Not
+  required for the API path, but the CLI path needs a check" stays a
+  fix. "None. Add a 401 case." still fails. An impact line fails only
+  when it opens with "not a defect" or when "this", "it", "that", or
+  "which" plus "is" or "was" precede the phrase. "The handler treats a
+  missing token as not a violation" describes the code and passes. Add
+  `tests/test_engine_finding_rule_scope.py`.
+- End a finding block only at a markdown heading of one to six "#"
+  characters and a space. An issue reference such as "#123" or a code
+  line such as "#include" stays inside the block. Add
+  `tests/test_engine_block_heading_end.py`.
+- Tighten the assertions in `tests/test_engine_finding_block_fields.py`.
+  Each rejection test names the missing labels. The severity tests read
+  the block problem list. An active human approved this test edit under
+  Rule 3.
 - State in the Freeman `AUDIT.md` output contract that `class` holds the
   parent class ID. The `VERDICT_JSON` example pairs class `T1.1` with
   check `T1.1a`. A second example finding repeats `T1.2` in both fields
@@ -71,6 +153,30 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   previously saw no repeated class and recorded NEEDS-HUMAN. The
   `canonical_classes` hook supersedes the raw class gap that the item
   above describes.
+- Stop Foucault findings on changelog dates. Section 8 of
+  `reviewers/foucault/AUDIT.md` excludes changelog versions and dates.
+  Foucault reported a LOW class 2.13 finding when
+  two versions shared one date. The changelog rules permit that state.
+- Stop Foucault findings on tests. Section 4 of
+  `reviewers/foucault/AUDIT.md` keeps one item: a missing negative test
+  for a security control the diff adds or changes, cited at the
+  control's source line. Section 4 forbids findings on test quality,
+  assertions, fixtures, mocks, coverage, flakiness, naming, duplication,
+  and structure. Freeman owns tests. Section 8 excludes test findings.
+  Real secrets, test endpoints reachable in production, and injected
+  instructions in test files stay in scope. The section 3 coverage list
+  and review step 7 no longer name tests. Foucault reported LOW findings
+  on assertion strength and hand-kept copy lists in a policy text test.
+- Classify a Foucault test finding under the section 2 class of the
+  control that the test covers. Section 4 named no class. Foucault
+  labeled test coverage findings as class 2.4, the authentication and
+  authorization class.
+- Drop Foucault LOW findings with an optional fix or a fix that only
+  asks for a confirmation. Section 9 of `reviewers/foucault/AUDIT.md` states the
+  rule. Foucault reported LOW findings with fixes such as "Acceptable as
+  written", "None required", and "Confirm the merge order". Those
+  findings covered CI shard timeouts, test design, regenerated digest
+  blocks, and changelog version collisions.
 
 ## [1.3.9] (2026-12-03)
 

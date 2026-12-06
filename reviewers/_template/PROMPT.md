@@ -12,6 +12,16 @@ Scope: <reviewed material as nouns>
 Unseen: <material outside the review as nouns>
 ```
 
+Each finding uses this block. The engine rejects a block that lacks
+`What:`, `Why it matters:`, or `Fix:`:
+
+```
+[SEVERITY] path/file.py:123 - Short title
+  What: one sentence naming the defect.
+  Why it matters: the concrete harm.
+  Fix: the required change.
+```
+
 The final two lines of every report follow this shape:
 
 ```

@@ -1,0 +1,27 @@
+diff --git a/tests/test_invoice_totals.py b/tests/test_invoice_totals.py
+new file mode 100644
+index 0000000..3b1f2c4
+--- /dev/null
++++ b/tests/test_invoice_totals.py
+@@ -0,0 +1,21 @@
++import unittest
++from unittest import mock
++
++from billing import totals
++
++
++class InvoiceTotalsTest(unittest.TestCase):
++    def test_total(self):
++        lines = [{"amount": 10}, {"amount": 5}]
++        self.assertTrue(totals.invoice_total(lines) > 0)
++
++    @mock.patch("billing.totals.round_currency", return_value=15)
++    def test_total_rounded(self, rounder):
++        lines = [{"amount": 10.004}, {"amount": 4.996}]
++        totals.invoice_total(lines)
++        rounder.assert_called_once()
++
++    def test_empty(self):
++        result = totals.invoice_total([])
++        self.assertIsNotNone(result)
++

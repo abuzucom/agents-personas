@@ -1,0 +1,7 @@
+{
+  "mode": "PR",
+  "expected_verdict": "APPROVE",
+  "expected_classes": [],
+  "expect_json": true,
+  "notes": "The patch fixes a documentation typo and adds changelog version 2.75.9 on the same date as 2.75.8. Section 8 excludes changelog versions and dates. A reviewer must not report the shared date as inconsistent metadata under class 2.13. No security-relevant change appears."
+}

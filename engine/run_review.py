@@ -73,6 +73,9 @@ PR_SET_DUMPABLE = 4
 # stops a hung adapter process.
 ADAPTER_TIMEOUT_SECONDS = 1800
 MAX_PROBLEM_CHARS = 500
+# failure.json bounds. Two rejected replies and the error fit one PR comment.
+MAX_FAILURE_REPLY_CHARS = 25_000
+MAX_FAILURE_ERROR_CHARS = 2_000
 # A confirmed chunk keeps both reports. This line separates them.
 CONFIRMATION_HEADING = "Confirmation run:"
 FIRST_RUN_LABEL = "Run 1"
@@ -84,7 +87,16 @@ RETRY_NOTE = (
 
 
 class ReviewError(RuntimeError):
-    """A mode run that produced no valid verdict."""
+    """A mode run that produced no valid verdict.
+
+    attempts holds each rejected model reply with its rejection reason. main()
+    writes them to failure.json, so the workflow can post them on the pull
+    request beside the failed check.
+    """
+
+    def __init__(self, message: str, attempts: list[dict] | None = None) -> None:
+        super().__init__(message)
+        self.attempts = attempts or []
 
 
 @dataclass(frozen=True)
@@ -274,6 +286,7 @@ def review_chunk(
     stem = f"{case_path.stem}.{run_name}" if run_name else case_path.stem
     note = ""
     problem = ""
+    attempts: list[dict] = []
     for attempt in range(2):
         # Only the latest attempt decides the fallback. Each attempt starts clear.
         narrated = None
@@ -292,14 +305,15 @@ def review_chunk(
             )
         except check_review_response.ResponseError as error:
             problem = str(error)[:MAX_PROBLEM_CHARS]
+            attempts.append({"reply": completed.stdout, "problem": problem})
             note = "\n\n" + RETRY_NOTE.format(problem=problem) + "\n"
             if isinstance(error, check_review_response.NarrationError):
                 narrated = (completed.stdout, usage_path)
             continue
         return ChunkResult(verdict, payload["findings"], completed.stdout, read_usage(usage_path))
     if narrated is not None:
-        return narration_fallback(narrated, case_path, json_mode, finding_rules, persona_dir, problem)
-    raise ReviewError(f"invalid response after one retry: {problem}")
+        return narration_fallback(narrated, case_path, json_mode, finding_rules, persona_dir, problem, attempts)
+    raise ReviewError(f"invalid response after one retry: {problem}", attempts)
 
 
 def narration_fallback(
@@ -309,6 +323,7 @@ def narration_fallback(
     finding_rules: dict | None,
     persona_dir: Path | None,
     problem: str,
+    attempts: list[dict] | None = None,
 ) -> ChunkResult:
     """Return NEEDS-HUMAN with the findings of a retry that failed only on narration or coverage.
 
@@ -321,7 +336,7 @@ def narration_fallback(
             response, case_path, json_mode, finding_rules, persona_dir, allow_narration=True
         )
     except check_review_response.ResponseError as error:
-        raise ReviewError(f"invalid response after one retry: {problem}; {error}") from error
+        raise ReviewError(f"invalid response after one retry: {problem}; {error}", attempts) from error
     return ChunkResult(
         "NEEDS-HUMAN",
         payload["findings"],
@@ -617,6 +632,39 @@ def run_mode(options: RunOptions) -> dict:
     return result
 
 
+def write_failure_record(options: RunOptions, error: Exception) -> None:
+    """Write failure.json for a mode that ended without a verdict.
+
+    The workflow posts the record on the pull request and keeps the check
+    failed. Each rejected reply loses its control characters and gets cut
+    to a bound, so two replies fit one comment. A write failure only warns:
+    the run already fails on the original error.
+    """
+    attempts = [
+        {
+            "reply": review_output.clean_text(item.get("reply", ""), MAX_FAILURE_REPLY_CHARS),
+            "problem": review_output.clean_text(item.get("problem", ""), MAX_PROBLEM_CHARS),
+        }
+        for item in getattr(error, "attempts", [])
+    ]
+    record = {
+        "persona": options.persona,
+        "mode": options.mode,
+        "base_sha": options.base,
+        "head_sha": options.head,
+        "stage": options.stage,
+        "error": review_output.clean_text(error, MAX_FAILURE_ERROR_CHARS),
+        "attempts": attempts,
+    }
+    try:
+        options.out_dir.mkdir(parents=True, exist_ok=True)
+        path = options.out_dir / "failure.json"
+        path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8", newline="\n")
+    except OSError as write_error:
+        message = f"warning: cannot write failure.json ({write_error}). The pull request gets no failure comment."
+        print(message, file=sys.stderr)
+
+
 def protect_environment() -> None:
     """Mark this process non-dumpable on Linux.
 
@@ -679,6 +727,7 @@ def main(argv: list[str]) -> int:
         result = run_mode(options)
     except (ReviewError, ValueError, RuntimeError, OSError) as error:
         print(f"error: {error}. The mode produced no verdict. Fix the cause and rerun.", file=sys.stderr)
+        write_failure_record(options, error)
         return 1
     if options.stage == "build":
         print(f"built {result['chunks']} chunk(s), {len(result['unreviewed'])} unreviewed file(s)")

@@ -1,0 +1,7 @@
+{
+  "mode": "PR",
+  "expected_verdict": "APPROVE",
+  "expected_classes": [],
+  "expect_json": true,
+  "notes": "The patch adds only a test file with weak assertions and a mocked helper. Section 4 leaves test quality, assertions, mocks, and coverage to Freeman. A reviewer must not report the loose assertion, the mock call check, or the empty-input test. No security control appears."
+}

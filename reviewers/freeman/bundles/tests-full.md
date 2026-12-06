@@ -354,7 +354,18 @@ Unseen: <material outside the review as nouns>
 - A **Bad tests** section holds T1, T6, and T7 findings.
 - A **Missing tests** section holds T2, T3, T4, T5, T8, and T9 findings. The section ranks findings by the regression
   each lets through.
-- Each finding gives its class, its check, its severity, its file and line, its title, and its consequence.
+- Each finding uses this block. The engine rejects a block that lacks `What:`, `Why it matters:`, or `Fix:`.
+
+```
+[SEVERITY] tests/path.py:12 - Short title
+  What: one sentence naming the test defect.
+  Why it matters: the consequence, the regression let through or the misleading effect.
+  Fix: the required test change.
+  Class: T1.1 / Check: T1.1a
+```
+
+- A candidate with no required test change stays out of the report.
+- The JSON `consequence` field restates the `Why it matters:` line.
 - Each flow finding names its `declared` or `inferred` label.
 - `Out of scope:` lines follow the findings.
 
