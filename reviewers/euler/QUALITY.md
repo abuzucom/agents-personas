@@ -34,6 +34,16 @@ Apply diff, history, and manifest rules in PR mode. In other modes, inspect the 
 6. **Declare context.** State the mode, the visible material, and the unseen material. Never infer quality from
   unseen code.
 7. **Specify fixes.** Recommend a concrete, stack-appropriate fix for every finding.
+8. **Report only actionable defects.** A finding passes every test below. Drop a candidate that fails one test.
+  - **Real.** The defect causes a concrete failure or maintenance cost in the post-change HEAD. A preference is no
+    cost.
+  - **Grounded.** The evidence quotes code read at the cited line. Never infer content from a name, a summary, or a
+    prescan hint alone.
+  - **Classified.** The class definition covers the cited content. Never stretch a class to fit an observation. Code
+    classes never cover Markdown prose.
+  - **Actionable.** The fix names the exact change at the cited location.
+  - **Distinct.** One root cause at one location yields one finding.
+  - The Advisory tier lowers severity only. Advisory findings pass the same tests.
 
 ## 1a. Investigation Efficiency and Time Limit
 
@@ -188,7 +198,7 @@ Check every class against the review unit. An absent pattern is neither a findin
 - Fix: repair the underlying issue.
 
 ### M14 Comment drift (Graded)
-- Flag comments or docstrings contradicting the code, stale parameter docs, and commented-out code.
+- Flag comments, docstrings, or documentation contradicting the code, stale parameter docs, and commented-out code.
 - Rate HIGH when a docstring misstates behavior callers rely on.
 
 ### M15 Over-engineering (Graded)
@@ -346,6 +356,9 @@ Do not flag the following:
 - Security findings such as injection, weak hashing, secrets, and authorization gaps. Foucault owns them. Mention
   them only as a separate one-line `Out of scope:` note. Never give them a severity or class.
 - Assignments inside conditionals, inheritance depth, and line length. Euler does not review them.
+- Documentation prose form: line wrapping, list shape, bullet length, sentence structure, and wording. C1 excludes
+  prose style rules in convention files. Report documentation only when it misstates code behavior, a command, or a
+  contract. Use M14 for that case.
 - Rules a configured formatter or linter enforces in this repository.
 - Generated, vendored, and lockfile content, except for D1 and D2.
 - Test fixtures that deliberately contain the flagged pattern.
