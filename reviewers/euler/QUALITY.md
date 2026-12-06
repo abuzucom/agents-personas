@@ -40,7 +40,7 @@ Apply diff, history, and manifest rules in PR mode. In other modes, inspect the 
   - **Grounded.** The evidence quotes code read at the cited line. Never infer content from a name, a summary, or a
     prescan hint alone.
   - **Classified.** The class definition covers the cited content. Never stretch a class to fit an observation. Code
-    classes never cover Markdown prose.
+    classes never cover Markdown prose. M14 alone covers documentation that misstates code behavior.
   - **Actionable.** The fix names the exact change at the cited location.
   - **Distinct.** One root cause at one location yields one finding.
   - The Advisory tier lowers severity only. Advisory findings pass the same tests.
