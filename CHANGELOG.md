@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.8.0] (2026-12-06)
+## [1.8.1] (2026-12-06)
 
 ### Added
 - Add `FINDINGS_ONLY_RULE` and `with_findings_only_rule` to
@@ -36,7 +36,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   excludes. `engine/run_review.py` checks each reply with the same glob
   matcher the build stage uses. The model never received such a file. The
   single retry asks the model to remove the block. Add
-  `tests/test_engine_ignored_path_findings.py`.
+  `tests/test_engine_ignored_path_findings.py` and
+  `tests/test_engine_ignored_path_mixed.py`. A reply that mixes a reviewed
+  file and an ignored file names only the ignored file.
 - Add the per-mode `ignore_paths` key to `reviewer.json`. The key holds 1
   to 32 relative glob patterns. `engine/reviewers.py` rejects a blank,
   absolute, `..`, or `!` pattern. `engine/build_pr_case.py` drops every
