@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.8.4] (2026-12-06)
+## [1.8.5] (2026-12-06)
 
 ### Added
 - Add `FINDINGS_ONLY_RULE` and `with_findings_only_rule` to
@@ -78,7 +78,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   freeman. euler principle 8 and freeman's evidence and advisory
   rules drop preferences, inferred content, and stretched classes.
   euler section 9 excludes documentation wording and layout and
-  routes false documentation to M14. Foucault loads the same
+  routes false documentation to M14. euler section 9 also excludes
+  changelog, version, date, version-note, and digest bookkeeping.
+  Foucault loads the same
   admission rules from `reviewers/foucault/FINDINGS.md` because
   `AUDIT.md` sits at its size cap.
 
