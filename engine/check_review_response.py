@@ -65,18 +65,20 @@ PROCESS_NARRATION_PATTERNS = (
 # names a place, not a qualifier, and stays a fix. A Fix line that opens with
 # "confirm", "consider", or "optionally" asks for no change. "Verify" stays
 # allowed because verifying a signature or an identity is a control.
+# Every alternative sits inside the group after "Fix:", and the pattern runs
+# through match(), so each one binds to the start of the Fix text.
+_NO_CHANGE_PHRASE = r"no\s+(?:fix|fixes|change|changes|action|actions)\s+(?:is\s+|are\s+)?(?:required|needed)"
 NO_ACTION_FIX_PATTERN = re.compile(
     r"^\s*(?:[-*+]\s+)?Fix:\s*(?:(?:"
     r"none(?:\s+(?:required|needed))?"
     r"|acceptable(?:\s+as\s+written|\s+as\s+is|\s+as-is)?"
-    r"|no\s+(?:fix|fixes|change|changes|action|actions)\s+(?:is\s+|are\s+)?(?:required|needed)"
+    rf"|{_NO_CHANGE_PHRASE}"
     r"|nothing\s+to\s+(?:fix|change)"
     r"|not\s+required"
     r"|advisory\s+only"
     r"|n/a"
     r")\s*(?:[.;:!]|$)"
-    r"|no\s+(?:fix|fixes|change|changes|action|actions)\s+(?:is\s+|are\s+)?(?:required|needed)"
-    r"\s+(?:unless|if|beyond|except|other\s+than)\b"
+    rf"|{_NO_CHANGE_PHRASE}\s+(?:unless|if|when|while|beyond|except|other\s+than)\b"
     r"|(?:confirm|consider|optionally)\b"
     r")",
     re.IGNORECASE,
@@ -97,7 +99,10 @@ IMPACT_LABEL_PATTERN = re.compile(r"^\s*(?:[-*+]\s+)?Why it matters:")
 _DISMISSED_FINDING = r"(?:security\s+)?(?:defect|vulnerability|violation|finding)\b(?!\s+of\s+(?!any\b))"
 SELF_DISMISSAL_PATTERN = re.compile(
     rf"^\s*(?:[-*+]\s+)?Why it matters:\s*not\s+an?\s+{_DISMISSED_FINDING}"
-    r"|^\s*(?:[-*+]\s+)?Why it matters:\s*no\s+(?:security\s+)?(?:defect|vulnerability|violation)\b"
+    # A sentence of the impact line that opens with "No defect" dismisses the
+    # finding, at the label or after a period or semicolon. A "but" later in
+    # that sentence names a harm, so the lookahead keeps such a line.
+    r"|(?:\bWhy it matters:|[.;])\s*no\s+(?:security\s+)?(?:defect|vulnerability|violation)\b(?![^.;]*\bbut\b)"
     rf"|\b(?:this|it|that|which)(?:'s|\s+is|\s+was)\b[^.;]*?\b(?:not|than)\s+an?\s+{_DISMISSED_FINDING}"
     r"|\bno\s+security\s+impact\b",
     re.IGNORECASE,

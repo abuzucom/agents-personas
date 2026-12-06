@@ -11,6 +11,8 @@ import unittest
 from tests import test_engine_run_review as fixture
 
 envelope = fixture.run_review.envelope
+# The fixture persona prompt file holds this text.
+PERSONA_POLICY = "Review code quality."
 
 
 class FindingsOnlyRuleTest(unittest.TestCase):
@@ -28,12 +30,16 @@ class FindingsOnlyRuleTest(unittest.TestCase):
         self.assertTrue(self.prompts())
         for prompt in self.prompts():
             with self.subTest(prompt=prompt[:40]):
+                # The persona policy and the untrusted input rule survive
+                # beside the findings-only rule.
+                self.assertTrue(prompt.startswith(PERSONA_POLICY))
+                self.assertIn(envelope.FENCE_RULE, prompt)
                 self.assertIn(envelope.FINDINGS_ONLY_RULE, prompt)
 
     def test_rule_appended_once(self):
         prompt = envelope.with_findings_only_rule("Persona prompt.")
-        self.assertTrue(prompt.startswith("Persona prompt."))
-        self.assertEqual(envelope.with_findings_only_rule(prompt).count(envelope.FINDINGS_ONLY_RULE), 1)
+        self.assertEqual(prompt, f"Persona prompt.\n\n{envelope.FINDINGS_ONLY_RULE}\n")
+        self.assertEqual(envelope.with_findings_only_rule(prompt), prompt)
 
     def test_rule_forbids_note_blocks(self):
         rule = envelope.FINDINGS_ONLY_RULE

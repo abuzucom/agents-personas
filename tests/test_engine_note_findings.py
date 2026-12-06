@@ -40,9 +40,13 @@ def _response(fix_line: str, impact_line: str = REQUIRED_IMPACT) -> str:
     ))
 
 
-def _assert_rejected(case: unittest.TestCase, response: str) -> None:
-    """Assert that the validator rejects the reply."""
-    with case.assertRaises(validator.ResponseError):
+NO_ACTION_MESSAGE = "requires no change"
+SELF_DISMISSAL_MESSAGE = "states that the finding is not a defect"
+
+
+def _assert_rejected(case: unittest.TestCase, response: str, message: str = NO_ACTION_MESSAGE) -> None:
+    """Assert that the validator rejects the reply through the rule that names message."""
+    with case.assertRaisesRegex(validator.ResponseError, message):
         validator.validate_response(response, "PR")
 
 
@@ -69,7 +73,41 @@ class NoteFindingTest(unittest.TestCase):
 
     def test_no_defect_impact_rejected(self):
         impact = "Why it matters: No defect; noted only because the comment is the only change in this hunk."
-        _assert_rejected(self, _response(REQUIRED_FIX, impact))
+        _assert_rejected(self, _response(REQUIRED_FIX, impact), SELF_DISMISSAL_MESSAGE)
+
+    def test_when_qualifier_rejected(self):
+        _assert_rejected(self, _response("Fix: No change required when the parser changes."))
+
+    def test_while_qualifier_rejected(self):
+        _assert_rejected(self, _response("Fix: No change required while the flag stays off."))
+
+    def test_later_no_defect_rejected(self):
+        # A later sentence that dismisses the finding still marks a note.
+        impacts = (
+            "Why it matters: The change is correct. No defect exists.",
+            "Why it matters: The entry is consistent with the diff; no defect. Recorded for completeness.",
+        )
+        for impact in impacts:
+            with self.subTest(impact=impact):
+                _assert_rejected(self, _response(REQUIRED_FIX, impact), SELF_DISMISSAL_MESSAGE)
+
+    def test_no_vulnerability_but_passes(self):
+        # A dismissal that a "but" clause overturns names a real harm.
+        impact = "Why it matters: No vulnerability is introduced here, but the missing check admits an unsigned body."
+        self.assertEqual(validator.validate_response(_response(REQUIRED_FIX, impact), "PR")[0], "APPROVE")
+
+    def test_midline_note_verbs_pass(self):
+        # The note openers bind to the start of the Fix text. A required fix
+        # that uses those words later in the line stays a fix.
+        fixes = (
+            "Fix: Replace the parser and confirm the new grammar is accepted.",
+            "Fix: Add the check and consider the timeout.",
+            "Fix: Add the tenant filter. No change required unless the router changes.",
+            "Fix: Bound the retry loop and optionally log each attempt.",
+        )
+        for fix in fixes:
+            with self.subTest(fix=fix):
+                self.assertEqual(validator.validate_response(_response(fix), "PR")[0], "APPROVE")
 
     def test_verify_fix_passes(self):
         # Verify names a required control in several personas, such as

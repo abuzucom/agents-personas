@@ -26,11 +26,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `tests/test_engine_findings_only_rule.py`.
 - Reject note blocks in `engine/check_review_response.py` for every
   persona. A Fix line that opens with "No change required" plus
-  "unless", "if", "beyond", "except", or "other than" fails. A Fix line
-  that opens with "Confirm", "Consider", or "Optionally" fails. An
-  impact line that opens with "No defect", "No vulnerability", or "No
-  violation" fails. A Fix line that opens with "Verify" still passes. Add
-  `tests/test_engine_note_findings.py`.
+  "unless", "if", "when", "while", "beyond", "except", or "other than"
+  fails. A Fix line that opens with "Confirm", "Consider", or
+  "Optionally" fails. An impact sentence that opens with "No defect",
+  "No vulnerability", or "No violation" fails unless a "but" clause in
+  that sentence names a harm. A Fix line that opens with "Verify" still
+  passes. Add `tests/test_engine_note_findings.py`.
 - Reject a finding that cites a file the mode's `ignore_paths` list
   excludes. `engine/run_review.py` checks each reply with the same glob
   matcher the build stage uses. The model never received such a file. The

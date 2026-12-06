@@ -501,11 +501,12 @@ def review_confirmed_chunk(
 ) -> ChunkResult:
     """Review one envelope and confirm a BLOCK with one more run."""
     arguments = (options, system_prompt, case_path, entry.get("json_mode"), entry.get("finding_rules"), persona_dir)
-    checks = {"require_coverage": bool(entry.get("require_coverage")), "ignore_paths": reviewers.ignore_patterns(entry)}
-    first = review_chunk(*arguments, **checks)
+    coverage = bool(entry.get("require_coverage"))
+    ignored = reviewers.ignore_patterns(entry)
+    first = review_chunk(*arguments, require_coverage=coverage, ignore_paths=ignored)
     if first.verdict != "BLOCK":
         return first
-    confirmation = review_chunk(*arguments, run_name="confirm", **checks)
+    confirmation = review_chunk(*arguments, run_name="confirm", require_coverage=coverage, ignore_paths=ignored)
     return confirm_block(first, confirmation, persona_dir)
 
 

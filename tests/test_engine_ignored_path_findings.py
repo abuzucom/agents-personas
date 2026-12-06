@@ -44,7 +44,9 @@ class IgnoredPathFindingTest(unittest.TestCase):
         self.script(fixture._reply("APPROVE", [_finding(IGNORED_FILE)]), fixture._reply("APPROVE"))
         result = fixture.run_review.run_mode(self.options())
         self.assertEqual((result["verdict"], result["findings"]), ("APPROVE", []))
-        self.assertIn(IGNORED_FILE, self.prompts()[1])
+        retry_prompt = self.prompts()[1]
+        self.assertIn(IGNORED_FILE, retry_prompt)
+        self.assertIn("Remove each such block and its VERDICT_JSON entry", retry_prompt)
 
     def test_changed_file_finding_passes(self):
         self.script(fixture._reply("APPROVE", [_finding("app.py")]))
