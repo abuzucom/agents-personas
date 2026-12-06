@@ -56,8 +56,17 @@ PROCESS_NARRATION_PATTERNS = (
 # API path, but the CLI path needs a check" names a change and stays a fix.
 # Each alternative names one fixed phrase so the pattern cannot backtrack
 # across words.
+#
+# A review model that may not narrate can store a note as a finding block.
+# Its Fix line then opens with "No change required" plus a qualifier such as
+# "unless" or "beyond", or asks only for a check or an option. A qualifier
+# makes the change conditional or moves it to another finding, so the block
+# itself asks for nothing. "No change required in the parser; add the check"
+# names a place, not a qualifier, and stays a fix. A Fix line that opens with
+# "confirm", "consider", or "optionally" asks for no change. "Verify" stays
+# allowed because verifying a signature or an identity is a control.
 NO_ACTION_FIX_PATTERN = re.compile(
-    r"^\s*(?:[-*+]\s+)?Fix:\s*(?:"
+    r"^\s*(?:[-*+]\s+)?Fix:\s*(?:(?:"
     r"none(?:\s+(?:required|needed))?"
     r"|acceptable(?:\s+as\s+written|\s+as\s+is|\s+as-is)?"
     r"|no\s+(?:fix|fixes|change|changes|action|actions)\s+(?:is\s+|are\s+)?(?:required|needed)"
@@ -65,7 +74,11 @@ NO_ACTION_FIX_PATTERN = re.compile(
     r"|not\s+required"
     r"|advisory\s+only"
     r"|n/a"
-    r")\s*(?:[.;:!]|$)",
+    r")\s*(?:[.;:!]|$)"
+    r"|no\s+(?:fix|fixes|change|changes|action|actions)\s+(?:is\s+|are\s+)?(?:required|needed)"
+    r"\s+(?:unless|if|beyond|except|other\s+than)\b"
+    r"|(?:confirm|consider|optionally)\b"
+    r")",
     re.IGNORECASE,
 )
 
@@ -84,6 +97,7 @@ IMPACT_LABEL_PATTERN = re.compile(r"^\s*(?:[-*+]\s+)?Why it matters:")
 _DISMISSED_FINDING = r"(?:security\s+)?(?:defect|vulnerability|violation|finding)\b(?!\s+of\s+(?!any\b))"
 SELF_DISMISSAL_PATTERN = re.compile(
     rf"^\s*(?:[-*+]\s+)?Why it matters:\s*not\s+an?\s+{_DISMISSED_FINDING}"
+    r"|^\s*(?:[-*+]\s+)?Why it matters:\s*no\s+(?:security\s+)?(?:defect|vulnerability|violation)\b"
     rf"|\b(?:this|it|that|which)(?:'s|\s+is|\s+was)\b[^.;]*?\b(?:not|than)\s+an?\s+{_DISMISSED_FINDING}"
     r"|\bno\s+security\s+impact\b",
     re.IGNORECASE,
@@ -345,6 +359,7 @@ def validate_response(
         numbers = ", ".join(str(number) for number in no_action[:5])
         raise ResponseError(
             f"a finding on report line(s) {numbers} requires no change. A finding needs a required fix. "
+            "A finding block is never a place for a note, an observation, or a request to confirm or consider. "
             "For a block that needs no change, remove each such block and its VERDICT_JSON entry. "
             "For a block that needs a change, remove each such block or rewrite its Fix line to state "
             "only the required change"
