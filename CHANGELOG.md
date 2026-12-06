@@ -54,7 +54,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - List `ruff check engine tools/release_personas.py` and `ruff format
   --check engine tools/release_personas.py` in
   `docs/project-orientation.md` and `README.md`. The agent gate runs both
-  without a prompt. `README.md` explains that `make lint-code` stays the
+  without a prompt. Both files state that `make lint-code` stays the
   full check.
 - Replace the `engine/call_model.py` format suffix line that told the
   model to write every line as a finding. The suffix now limits the
