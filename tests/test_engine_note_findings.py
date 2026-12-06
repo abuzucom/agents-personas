@@ -24,22 +24,20 @@ def _response(fix_line: str, impact_line: str = REQUIRED_IMPACT) -> str:
     """Return a PR reply with one LOW finding block that uses the given lines."""
     finding = {"severity": "LOW", "class": "2.5", "file": "app/db.py", "line": 12, "title": "Query concatenation"}
     payload = {"mode": "PR", "verdict": "APPROVE", "findings": [finding]}
-    return "\n".join(
-        (
-            "**Mode:** PR",
-            "Scope: app/db.py",
-            "Unseen: callers",
-            "",
-            "[LOW] app/db.py:12 - Query concatenation",
-            "  What: The lookup builds SQL with an f-string.",
-            f"  {impact_line}",
-            f"  {fix_line}",
-            "  Class: 2.5",
-            "",
-            "VERDICT: APPROVE - one LOW finding",
-            f"VERDICT_JSON: {json.dumps(payload)}",
-        )
-    )
+    return "\n".join((
+        "**Mode:** PR",
+        "Scope: app/db.py",
+        "Unseen: callers",
+        "",
+        "[LOW] app/db.py:12 - Query concatenation",
+        "  What: The lookup builds SQL with an f-string.",
+        f"  {impact_line}",
+        f"  {fix_line}",
+        "  Class: 2.5",
+        "",
+        "VERDICT: APPROVE - one LOW finding",
+        f"VERDICT_JSON: {json.dumps(payload)}",
+    ))
 
 
 def _assert_rejected(case: unittest.TestCase, response: str) -> None:
