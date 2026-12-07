@@ -674,9 +674,10 @@ def write_failure_record(options: RunOptions, error: Exception) -> None:
     """Write failure.json for a mode that ended without a verdict.
 
     The workflow posts the record on the pull request and concludes the
-    check neutral with a warning. Each rejected reply loses its control characters and gets cut
-    to a bound, so two replies fit one comment. A write failure only warns:
-    the run already fails on the original error.
+    check neutral with a warning. Each rejected reply loses its control
+    characters and gets cut to a bound, so two replies fit one comment. A
+    write failure only warns: the run already exits 1 on the original
+    error.
     """
     attempts = [
         {
