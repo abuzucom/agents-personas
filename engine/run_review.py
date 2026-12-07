@@ -3,8 +3,9 @@
 
 The runner builds the fenced envelopes, calls the model once per chunk, and
 validates each reply. An invalid reply gets one retry with a validation note
-in the system prompt. A second invalid reply fails the run, so the check
-never reports a pass without a verdict. An adapter capacity exit records
+in the system prompt. A second invalid reply fails the run without a
+verdict. The workflow then concludes the check neutral with a warning. It
+never reports success without a verdict. An adapter capacity exit records
 NEEDS-HUMAN for that chunk.
 
 A chunk BLOCK gets one confirmation run with the same prompt and envelope.
@@ -672,10 +673,11 @@ def run_mode(options: RunOptions) -> dict:
 def write_failure_record(options: RunOptions, error: Exception) -> None:
     """Write failure.json for a mode that ended without a verdict.
 
-    The workflow posts the record on the pull request and keeps the check
-    failed. Each rejected reply loses its control characters and gets cut
-    to a bound, so two replies fit one comment. A write failure only warns:
-    the run already fails on the original error.
+    The workflow posts the record on the pull request and concludes the
+    check neutral with a warning. Each rejected reply loses its control
+    characters and gets cut to a bound, so two replies fit one comment. A
+    write failure only warns: the run already exits 1 on the original
+    error.
     """
     attempts = [
         {

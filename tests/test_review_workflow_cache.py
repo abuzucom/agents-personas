@@ -145,7 +145,7 @@ class CacheWiringTest(unittest.TestCase):
         failure_branch = _braced_block(code, "} else {")
         create_call = code[code.index("github.rest.checks.create(") :]
         self.assertIn("external_id: process.env.REVIEW_KEY", rendered_branch)
-        self.assertIn('conclusion: "failure"', failure_branch)
+        self.assertIn('conclusion: "neutral"', failure_branch)
         self.assertNotIn("external_id", failure_branch)
         # The create call spreads the branch request and adds no key itself.
         self.assertIn("...request", create_call)

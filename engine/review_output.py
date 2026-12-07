@@ -23,6 +23,11 @@ RUN_LABEL_CHARS = 40
 CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 SEVERITY_LEVELS = {"CRITICAL": "failure", "HIGH": "failure", "MEDIUM": "warning"}
 FLAG_VALUES = {"true": True, "false": False}
+# The failure comment states the conclusion that review.yml publishes for a
+# run without a verdict.
+FAILURE_NOTICE = (
+    "The engine rejected every reply. The check concludes neutral and blocks no merge. No finding below is reported."
+)
 # The workflow prints this line as a ::warning annotation. A fixed template
 # and a validated check name keep workflow command syntax out of it.
 NEEDS_HUMAN_WARNING = "{check} needs a human review. The check concludes neutral and blocks no merge."
@@ -231,7 +236,8 @@ def failure_comment_body(failure: dict, run_url: str = "") -> str:
     """Return the comment for a mode that ended without a verdict.
 
     Every model reply and engine error sits in a fence. The rejected replies
-    never become findings or annotations. The check stays failed.
+    never become findings or annotations. The check concludes neutral and
+    blocks no merge.
     """
     persona, mode, head_sha = failure["persona"], failure["mode"], failure["head_sha"]
     title = f"{persona.capitalize()} {mode} review: FAILED BEFORE A VERDICT"
@@ -240,7 +246,7 @@ def failure_comment_body(failure: dict, run_url: str = "") -> str:
     lines.append(f"Base `{base_sha}`. Head `{head_sha}`." if base_sha else f"Head `{head_sha}`.")
     if run_url:
         lines.append(f"Workflow run: {run_url}")
-    lines += ["", "The engine rejected every reply. The check stays failed. No finding below is reported.", ""]
+    lines += ["", FAILURE_NOTICE, ""]
     lines += fenced_text(clean_text(failure.get("error", ""), MAX_COMMENT_CHARS))
     attempts = failure.get("attempts") or []
     if not attempts:

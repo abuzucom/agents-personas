@@ -78,8 +78,8 @@ name: persona-review
         default: true
       fail_on_block:
         description: >-
-          Fail the mode check on BLOCK. False concludes neutral. NEEDS-HUMAN warns and always concludes
-          neutral.
+          Fail the mode check on BLOCK. False concludes neutral. NEEDS-HUMAN and a review that fails before
+          a verdict warn and always conclude neutral.
         required: false
         type: boolean
         default: true
@@ -596,6 +596,10 @@ jobs:
       - name: Run review
         id: run
         if: ${{ steps.cached.outputs.hit != 'true' }}
+        # A review that fails before a verdict warns and blocks no pull
+        # request. steps.run.outcome still reads failure, so the failure
+        # comment and record steps run. The gate step prints the warning.
+        continue-on-error: true
         env:
           MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
           MODEL_CALL_COMMAND: ${{ inputs.model_call_command }}
@@ -665,9 +669,10 @@ jobs:
                 output: { title: rendered.title, summary: rendered.summary, annotations: rendered.annotations },
               };
             } else {
-              // A run without a valid verdict never reports a pass.
+              // A run without a valid verdict warns and blocks no merge. It
+              // never reports success and carries no review key.
               request = {
-                name: `${process.env.PERSONA} / ${process.env.MODE}`, conclusion: "failure",
+                name: `${process.env.PERSONA} / ${process.env.MODE}`, conclusion: "neutral",
                 output: {
                   title: "Review failed before a verdict",
                   summary: "The workflow run log names the failed step.",
@@ -705,7 +710,7 @@ jobs:
       - name: Render failure output
         # A run that ends without a verdict leaves failure.json. The rejected
         # replies reach the pull request as a comment. The check run above
-        # stays failed, and no reply becomes a finding or an annotation.
+        # concludes neutral, and no reply becomes a finding or an annotation.
         if: ${{ always() && !cancelled() && steps.cached.outputs.hit != 'true' && steps.run.outcome != 'success' }}
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -781,7 +786,9 @@ jobs:
               sys.exit(0)
           path = Path(os.environ["RUNNER_TEMP"]) / "review" / "rendered.json"
           if not path.is_file():
-              sys.exit("error: the review produced no verdict")
+              print("::warning title=Review failed before a verdict::"
+                    "The review produced no verdict. The run log names the failed step. No merge is blocked.")
+              sys.exit(0)
           rendered = json.loads(path.read_text())
           if rendered["warning"]:
               print(f"::warning title={rendered['check_name']}::{rendered['warning']}")

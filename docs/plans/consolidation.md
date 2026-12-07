@@ -220,7 +220,7 @@ Source record (2026-11-20):
 - One response validator enforces `APPROVE`, `BLOCK`, and `NEEDS-HUMAN` for every persona and mode (decision 16).
 - `fail_on_block` defaults to true. A true value fails the mode check on `BLOCK`. A false value sets the check to `neutral` (decision 21).
 - `NEEDS-HUMAN` concludes `neutral` whatever `fail_on_block` says. The run shows a warning annotation. Capacity limits and unreviewed files record `NEEDS-HUMAN`, so both warn without blocking.
-- A run without a valid verdict never reports a pass.
+- A run without a valid verdict never reports success. Its check concludes `neutral` with a warning and blocks no merge.
 
 ### Untrusted pull request content
 
@@ -247,7 +247,7 @@ One reusable job in `review.yml` resolves the pull request for every persona. It
 
 - `engine/model_providers.json` holds the single provider table. Each `reviewer.json` names a provider and model.
 - Each mode in `reviewer.json` sets token and chunk caps. A wrapper input can lower a cap. A wrapper input never raises one.
-- Each provider request has a fixed timeout and one retry. A run without a verdict after the retry never reports a pass.
+- Each provider request has a fixed timeout and one retry. A run without a verdict after the retry never reports success. Its check concludes `neutral` with a warning.
 - Each check run summary lists the tokens and chunks used.
 
 ### Run metrics
