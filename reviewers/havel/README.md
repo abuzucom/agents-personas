@@ -105,9 +105,11 @@ boundary. The full tier adds every class reference file.
 | `brazil` | 35 KB | 123 KB | lgpd |
 | `all` | 74 KB | 161 KB | every regime |
 
-`scripts/build_bundle.py` generates the bundles. Edit `AUDIT.md`, a file
-under `docs/checks/`, or a file under `docs/regimes/`. Then run
-`python reviewers/havel/scripts/build_bundle.py reviewers/havel`.
+The shared `engine/build_bundle.py` generates the bundles. Edit `AUDIT.md`,
+a file under `docs/checks/`, or a file under `docs/regimes/`. Then run
+`python engine/build_bundle.py reviewers/havel`. `bundle_options.json` adds
+the `DECLARED_SCOPE` line and the disclaimer to each header. It also
+requires both tiers for every scope.
 
 ## Files
 
@@ -131,7 +133,7 @@ under `docs/checks/`, or a file under `docs/regimes/`. Then run
 
 - `python engine/run_eval.py --persona havel` checks the eval case
   structure. [`eval/README.md`](eval/README.md) shows a live run.
-- `python reviewers/havel/scripts/build_bundle.py reviewers/havel --check`
+- `python engine/build_bundle.py reviewers/havel --check`
   fails when a committed bundle differs from its sources.
 - `python reviewers/havel/scripts/check_regime_refs.py reviewers/havel`
   checks the regime references and the scope profiles.

@@ -17,10 +17,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from retrying_temp_directory import RetryingTemporaryDirectory
 
-# Ported from abuzucom/havel tests/test_build_bundle.py at 5857143. REPO_ROOT names
-# the havel persona directory.
-REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent / "reviewers" / "havel"
-BUILDER_PATH = REPO_ROOT / "scripts" / "build_bundle.py"
+# Ported from abuzucom/havel tests/test_build_bundle.py at 5857143. The shared
+# engine builder now produces the havel bundles. OPTIONS_PATH holds the havel
+# header options that each temporary tree copies.
+HAVEL_ROOT = pathlib.Path(__file__).resolve().parent.parent / "reviewers" / "havel"
+BUILDER_PATH = pathlib.Path(__file__).resolve().parent.parent / "engine" / "build_bundle.py"
+OPTIONS_PATH = HAVEL_ROOT / "bundle_options.json"
 
 
 def _load_builder():
@@ -32,6 +34,7 @@ def _load_builder():
 
 
 builder = _load_builder()
+DISCLAIMER = json.loads(OPTIONS_PATH.read_text(encoding="utf-8"))["disclaimer"]
 
 BOUNDARY = "docs/scope-boundary.md"
 
@@ -59,6 +62,7 @@ def build_tree(root: str, manifest=None) -> pathlib.Path:
     (base / "docs" / "regimes" / "gdpr.md").write_text("# GDPR (gdpr)\n\nDeltas.\n", encoding="utf-8")
     (base / "docs" / "scope-boundary.md").write_text("# Scope boundary\n\nExclusions.\n", encoding="utf-8")
     (base / "bundles.json").write_text(json.dumps(MANIFEST if manifest is None else manifest), encoding="utf-8")
+    (base / "bundle_options.json").write_bytes(OPTIONS_PATH.read_bytes())
     return base
 
 
@@ -163,7 +167,7 @@ class RenderTest(unittest.TestCase):
 
     def test_header_carries_the_disclaimer(self):
         text = builder.render(self.root, "eu", "standard", self.manifest)
-        self.assertIn(builder.DISCLAIMER, text)
+        self.assertIn(DISCLAIMER, text)
 
     def test_boundary_document_is_included(self):
         text = builder.render(self.root, "eu", "standard", self.manifest)

@@ -8,6 +8,7 @@ regime is.
 """
 
 import importlib.util
+import json
 import re
 import unittest
 from pathlib import Path
@@ -17,7 +18,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent / "reviewers" / "havel"
 BUNDLES_DIR = REPO_ROOT / "bundles"
 CHECKS_DIR = REPO_ROOT / "docs" / "checks"
-BUILDER_PATH = REPO_ROOT / "scripts" / "build_bundle.py"
+BUILDER_PATH = REPO_ROOT.parent.parent / "engine" / "build_bundle.py"
+OPTIONS_PATH = REPO_ROOT / "bundle_options.json"
 BOUNDARY_TITLE = "# Scope boundary"
 REPO_PATH_PATTERN = re.compile(r"`(docs/(?:checks|regimes)/[A-Za-z0-9._-]+\.md)`")
 
@@ -31,6 +33,7 @@ def _load_builder():
 
 builder = _load_builder()
 MANIFEST = builder.load_manifest(REPO_ROOT)
+DISCLAIMER = json.loads(OPTIONS_PATH.read_text(encoding="utf-8"))["disclaimer"]
 
 
 def bundle_path(scope: str, tier: str) -> Path:
@@ -108,7 +111,7 @@ class HeaderTest(unittest.TestCase):
             for tier in builder.TIERS:
                 with self.subTest(scope=scope, tier=tier):
                     text = bundle_path(scope, tier).read_text(encoding="utf-8")
-                    self.assertIn(builder.DISCLAIMER, text)
+                    self.assertIn(DISCLAIMER, text)
 
 
 class BoundaryDocumentTest(unittest.TestCase):

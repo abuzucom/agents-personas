@@ -1,8 +1,7 @@
 # Scope profiles
 
 A declared scope names profiles, slugs, or both. This table is the
-authoritative expansion. `scripts/build_bundle.py` and
-`scripts/check_regime_refs.py` both read it through one parser.
+authoritative expansion. `scripts/check_regime_refs.py` reads it.
 
 Not legal advice. Profile membership reflects an engineering grouping rather
 than a legal determination.

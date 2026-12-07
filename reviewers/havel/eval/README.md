@@ -40,7 +40,7 @@ Rebuild the bundles after an `AUDIT.md`, `docs/checks/`, or `docs/regimes/`
 edit. Then check the reference graph:
 
 ```console
-python reviewers/havel/scripts/build_bundle.py reviewers/havel
+python engine/build_bundle.py reviewers/havel
 python reviewers/havel/scripts/check_regime_refs.py reviewers/havel
 ```
 

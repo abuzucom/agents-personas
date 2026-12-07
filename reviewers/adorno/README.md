@@ -57,9 +57,9 @@ prompt.
 | `bundles/ui-full.md` | 109,646 bytes | The prompt for every mode and for a pasted chat review. |
 | `AUDIT.md` | 22,031 bytes | A tool that reads `docs/checks/` from the repository itself. |
 
-`scripts/build_bundle.py` generates `bundles/ui-full.md`. Edit `AUDIT.md` or
-a file under `docs/checks/`. Then run
-`python reviewers/adorno/scripts/build_bundle.py reviewers/adorno`.
+The shared `engine/build_bundle.py` generates `bundles/ui-full.md`. Edit
+`AUDIT.md` or a file under `docs/checks/`. Then run
+`python engine/build_bundle.py reviewers/adorno`.
 `bundles.json` declares the bundle sources. A test rebuilds the bundle and
 fails when the committed copy no longer matches its sources.
 
@@ -108,7 +108,7 @@ different times.
 
 - `python engine/run_eval.py --persona adorno` checks the eval case
   structure. [`eval/README.md`](eval/README.md) shows a live run.
-- `python reviewers/adorno/scripts/build_bundle.py reviewers/adorno --check`
+- `python engine/build_bundle.py reviewers/adorno --check`
   fails when a committed bundle differs from its sources.
 - A change to `AUDIT.md` that affects a verdict, a hard blocker, or a
   severity mapping ships with a new or updated eval case.

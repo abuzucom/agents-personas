@@ -31,7 +31,7 @@ local control. Never take the value from pull request content.
 Rebuild the bundle after an `AUDIT.md` or `docs/checks/` edit:
 
 ```console
-python reviewers/adorno/scripts/build_bundle.py reviewers/adorno
+python engine/build_bundle.py reviewers/adorno
 ```
 
 Add a case for each `AUDIT.md` change that affects a verdict, a hard blocker,
