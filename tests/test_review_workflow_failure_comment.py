@@ -2,7 +2,7 @@
 
 engine/run_review.py writes failure.json when a mode ends without a verdict.
 The workflow renders it with engine/review_output.py --failure and posts
-the body on the pull request. The check run stays failed.
+the body on the pull request. The check run concludes neutral.
 """
 
 import unittest
@@ -47,11 +47,11 @@ class FailureCommentWiringTest(unittest.TestCase):
                 self.assertIn("failure.json", step["with"]["path"])
                 self.assertEqual(step["with"]["if-no-files-found"], "ignore")
 
-    def test_check_run_still_fails(self):
+    def test_check_run_concludes_neutral(self):
         for job in REVIEW_JOBS:
             with self.subTest(job=job):
                 script = _job_steps(job)["Publish check run"]["with"]["script"]
-                self.assertIn('conclusion: "failure"', script)
+                self.assertIn('conclusion: "neutral"', script)
                 self.assertIn("Review failed before a verdict", script)
 
     def test_failure_steps_follow_publish(self):

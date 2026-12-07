@@ -14,6 +14,21 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.7] (2026-12-07)
+
+### Fixed
+- Warn instead of blocking when a review fails before a verdict.
+  `.github/workflows/review.yml` concludes the `Review failed before a
+  verdict` check run `neutral`. The `Run review` step sets
+  `continue-on-error: true`. The gate step prints a `::warning` and exits
+  0 when no rendered verdict exists. The failure comment and the
+  `failure.json` artifact still post. The check never reports success
+  without a verdict and still carries no review key. Add
+  `tests/test_review_workflow_no_verdict_warning.py`. Update the
+  conclusion assertions in `tests/test_review_workflow_failure_comment.py`
+  and `tests/test_review_workflow_cache.py`. Update the matching rules in
+  `docs/plans/consolidation.md`.
+
 ## [1.8.6] (2026-12-06)
 
 ### Added
