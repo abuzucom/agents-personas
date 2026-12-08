@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.9.0] (2026-12-08)
+## [1.10.0] (2026-12-08)
 
 ### Added
 - Add `DISTINCT_FINDINGS_RULE` and `with_distinct_findings_rule` to
@@ -48,7 +48,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   the parser drops the empty part` state a new clause and pass. Text that
   places code, such as `see above the loop`, stays allowed. The header
   title counts with or without a ` - ` separator. A field label with no
-  text counts the next line of the block. Add `tests/test_engine_finding_back_reference.py`,
+  text counts the next line of the block. Add
+  `tests/test_engine_finding_back_reference.py`,
   `tests/test_engine_back_reference_scope.py`,
   `tests/test_engine_bare_back_reference.py`, and
   `tests/test_engine_back_reference_coverage.py`.
@@ -83,8 +84,99 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `tests/engine_loader.py` and patch the environment per test. Active
   human approval covers each edit to an existing test, including the
   expected prompt in `tests/test_engine_run_eval.py`.
+- `render` in `engine/build_bundle.py` refuses a manifest that differs
+  from the persona `bundles.json`. `load_build` applies
+  `require_every_tier` to every scope of that manifest. A caller cannot
+  render a bundle that breaks the rule or that the persona does not
+  declare. Add `tests/test_engine_build_bundle_tier_rule.py`.
+- `load_manifest` takes only the persona root and always reads
+  `bundle_options.json`. A caller cannot pass options that skip the file
+  or its checks. The build command reads `bundles.json` first and parses
+  `bundle_options.json` once. A broken manifest reports before a broken
+  options file. A direct `render` call without `build` reads both files
+  once per call.
+- `load_build` returns a `Build` with the checked manifest and read-only
+  options. `render` takes an optional `build` keyword and no options
+  argument. It refuses a `Build` that `load_build` did not create or that
+  belongs to another persona directory. Header options come only from
+  `bundle_options.json`.
+- A build renders every bundle before it writes any. A failed render
+  leaves every committed bundle untouched. Every bundle then stages
+  beside its destination before any replace. A failed write restores the
+  bytes and file mode of each bundle already replaced. The error names
+  the failed bundle and every bundle the restore left changed, with a
+  recovery action for each. `main` reports any other `OSError` with exit
+  code 1.
+- `render` applies the `load_manifest` shape checks to the manifest it
+  receives. It refuses an unknown tier and a source entry that is not a
+  list.
+- A scope name with a control character fails with a recovery action. A
+  `disclaimer` with a control character or leading or trailing whitespace
+  fails. An options path that is a directory, a broken symlink, or holds
+  invalid UTF-8 fails with a recovery action. `load_options` reads the
+  file once with no prior existence check. Add
+  `tests/test_engine_build_bundle_option_source.py`.
+- `render` validates `bundle_options.json` with the same checks as
+  `load_manifest`. The `disclaimer` option refuses a value of only
+  whitespace. Add
+  `tests/test_engine_build_bundle_option_checks.py`. It also drives the
+  tier refusal through `main`.
+- Assert full header text and full error messages in
+  `tests/test_engine_build_bundle_options.py`. Pin the literal havel
+  disclaimer in `tests/test_havel_build_bundle.py` and
+  `tests/test_havel_bundles.py`. Each file asserts that
+  `reviewers/havel/bundle_options.json` holds that literal.
+  `tests/test_havel_build_bundle.py` also renders a sentinel disclaimer
+  from a temporary options file and asserts the full header.
+- `tests/test_engine_build_bundle_tier_rule.py` and
+  `tests/test_engine_build_bundle_option_checks.py` assert full messages
+  and full bundle text.
+- Give `bundle_options.json` its own row in
+  `reviewers/havel/PROVENANCE.md`. Record the removed persona builder in
+  both PROVENANCE files.
+- `reviewers/havel/docs/regimes/scope-profiles.md` states that every
+  havel bundle includes the file. The 16 havel bundles carry the new
+  sentence.
+- `tests/test_engine_build_bundle_option_source.py` covers a failed
+  build that deletes the bundle it created, and a failed stage that
+  removes the files already staged. The `TypeError` tests match the
+  rejected `options` keyword in place of the full interpreter wording.
+- A `bundle_options.json` symlink to a directory fails with a message
+  that names the link. The header refuses a scope name with a control
+  character on its own, in addition to the manifest check. A comment on
+  the loader token states that the token guards against mistakes and is
+  no security boundary.
+- New tests cover the `OSError` branch of `main`, an unreadable options
+  file, an invalid JSON error after line 1, and the `DECLARED_SCOPE`
+  line of a second scope. The failed-restore test asserts the bundle
+  text the failure leaves. The read-only options test asserts that the
+  value survives the refused write.
 
-## [1.8.7] (2026-12-07)
+## [1.9.0] (2026-12-07)
+
+### Added
+- Add optional `bundle_options.json` support to `engine/build_bundle.py`.
+  A persona sets `declare_scope`, `disclaimer`, and `require_every_tier`
+  in `bundle_options.json`. The first two add a `DECLARED_SCOPE` line and
+  a disclaimer line to each bundle header. The third refuses a scope that
+  omits a tier. A malformed file fails with a recovery action. Add
+  `tests/test_engine_build_bundle_options.py`.
+
+### Changed
+- Build the adorno and havel bundles with `engine/build_bundle.py`. Add
+  `reviewers/havel/bundle_options.json` to keep the havel header lines and
+  the two-tier rule. Each of the 17 bundle headers changes only its
+  `Generated by` line. Point `tests/test_adorno_build_bundle.py`,
+  `tests/test_adorno_bundles.py`, `tests/test_havel_build_bundle.py`, and
+  `tests/test_havel_bundles.py` at the shared builder. Update the persona
+  README, eval README, and PROVENANCE files.
+- Name only `scripts/check_regime_refs.py` as the reader of
+  `reviewers/havel/docs/regimes/scope-profiles.md`. No bundle builder reads
+  that table. The 16 havel bundles carry the corrected sentence.
+
+### Removed
+- Remove `reviewers/adorno/scripts/build_bundle.py` and
+  `reviewers/havel/scripts/build_bundle.py`.
 
 ### Fixed
 - Warn instead of blocking when a review fails before a verdict.

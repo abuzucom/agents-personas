@@ -16,7 +16,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent / "reviewers" / "adorno"
 BUNDLES_DIR = REPO_ROOT / "bundles"
 CHECKS_DIR = REPO_ROOT / "docs" / "checks"
-BUILDER_PATH = REPO_ROOT / "scripts" / "build_bundle.py"
+BUILDER_PATH = REPO_ROOT.parent.parent / "engine" / "build_bundle.py"
 REPO_PATH_PATTERN = re.compile(r"`(docs/checks/[A-Za-z0-9._-]+\.md)`")
 
 
@@ -111,7 +111,7 @@ class HeaderTest(unittest.TestCase):
         for scope, tier in declared_pairs():
             with self.subTest(scope=scope, tier=tier):
                 text = bundle_path(scope, tier).read_text(encoding="utf-8")
-                self.assertIn("scripts/build_bundle.py", text)
+                self.assertIn("engine/build_bundle.py", text)
                 self.assertIn("Do not edit", text)
 
 

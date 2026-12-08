@@ -17,10 +17,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from retrying_temp_directory import RetryingTemporaryDirectory
 
-# Ported from abuzucom/adorno tests/test_build_bundle.py at 97a2c84. REPO_ROOT names the
-# adorno persona directory.
-REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent / "reviewers" / "adorno"
-BUILDER_PATH = REPO_ROOT / "scripts" / "build_bundle.py"
+# Ported from abuzucom/adorno tests/test_build_bundle.py at 97a2c84. The shared
+# engine builder now produces the adorno bundle.
+BUILDER_PATH = pathlib.Path(__file__).resolve().parent.parent / "engine" / "build_bundle.py"
 
 
 def _load_builder():
