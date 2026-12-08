@@ -33,7 +33,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   validation. The result, the comment, the annotations, and the failure
   record show each finding once. Add
   `tests/test_engine_repeated_findings.py`.
-- Fail a reply whose finding block refers to another block. A line such
+- Fail a reply when a finding block refers to another block. A line such
   as `What: Same as above.` inside a finding block raises a
   `ResponseError` in every mode. The engine retry asks for one block per
   defect. Add `tests/test_engine_finding_back_reference.py`.
