@@ -42,7 +42,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   reference such as `What: Same as above.` raises a
   `ResponseError` in every mode. The engine retry asks for one block per
   defect. Text that places code later in a field, such as `see above the
-  loop`, stays allowed. Add `tests/test_engine_finding_back_reference.py`
+  loop`, stays allowed. A bare `See above`, `As above`, or `Ditto` counts
+  only as the whole title or field. Add
+  `tests/test_engine_bare_back_reference.py`. Add `tests/test_engine_finding_back_reference.py`
   and `tests/test_engine_back_reference_scope.py`.
 - Grade eval replies under the shared review rules. A live
   `engine/run_eval.py` run sends the prompt from `with_review_rules`. It

@@ -135,18 +135,20 @@ COVERAGE_LABELS = ("Scope:", "Unseen:")
 # A finding block states its own defect. A block title or field that opens
 # with a pointer at another block, such as "What: Same as above.", repeats a
 # finding under a new title and states nothing alone. back_reference_lines
-# matches the pattern at the start of that text only. Each alternative names
-# fixed words, so the pattern cannot backtrack across the line.
+# matches the pattern at the start of that text only. A "same as" opener
+# names an earlier block and always counts. A bare phrase such as "See
+# above" counts only as the whole statement with an optional closing mark.
+# "As above, the parser drops the empty part" states its own finding. Each
+# alternative names fixed words, so the pattern cannot backtrack across the
+# line.
 _EARLIER_BLOCK = r"(?:above|before|(?:the|that)\s+(?:above|previous|prior|preceding|last|first|earlier|other)\b)"
 _FINDING_NOUN = r"(?:issue|defect|problem|finding|gap|case|check|fix)"
-BACK_REFERENCE_PATTERN = re.compile(
-    r"\b(?:"
+_SAME_AS_OPENER = (
     rf"(?:same|identical)(?:\s+{_FINDING_NOUN})?\s+(?:as|to)\s+{_EARLIER_BLOCK}"
     r"|(?:same|identical)\s+(?:as|to)\s+(?:the|that)\s+(?:finding|block|one|issue)\s+above"
-    r"|see\s+above|as\s+above|ditto"
-    r")\b",
-    re.IGNORECASE,
 )
+_BARE_STATEMENT = r"(?:see\s+above|as\s+above|ditto)[.;:!]?$"
+BACK_REFERENCE_PATTERN = re.compile(rf"(?:(?:{_SAME_AS_OPENER})\b|{_BARE_STATEMENT})", re.IGNORECASE)
 
 
 class ResponseError(ValueError):
