@@ -78,6 +78,15 @@ DISTINCT_FINDINGS_RULE = (
 )
 
 
+def with_review_rules(system_prompt: str) -> str:
+    """Return the persona prompt with every shared review rule appended once.
+
+    engine/run_review.py and engine/run_eval.py both send this prompt, so an
+    eval run grades a persona under the rules a pull request review applies.
+    """
+    return with_distinct_findings_rule(with_findings_only_rule(with_fence_rule(system_prompt)))
+
+
 def with_distinct_findings_rule(system_prompt: str) -> str:
     """Return the persona prompt with the distinct findings rule appended once."""
     if DISTINCT_FINDINGS_RULE in system_prompt:

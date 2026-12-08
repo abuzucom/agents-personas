@@ -29,6 +29,10 @@ mark a case with an unstable model verdict.
 
 A --model-call target is a callable call(system_prompt, mode, case_text) -> str.
 The mode argument carries the json_mode of the mode, or the mode name.
+
+The system prompt carries the shared review rules of engine/run_review.py.
+Each reply loses its repeated finding blocks before grading. A finding
+block that refers to another block adds a failing distinct findings grade.
 """
 
 from __future__ import annotations
@@ -48,6 +52,8 @@ _ENGINE_DIR = str(Path(__file__).resolve().parent)
 if _ENGINE_DIR not in sys.path:
     sys.path.insert(0, _ENGINE_DIR)
 
+import check_review_response  # resolved through the path set above
+import envelope  # resolved through the path set above
 import persona_hooks  # resolved through the path set above
 import reviewers  # resolved through the path set above
 
@@ -297,6 +303,23 @@ def grade_response(case: dict, response: str, mode: dict, extension=None) -> lis
     return grades
 
 
+def apply_review_rules(response: str, mode: dict) -> tuple[str, list[tuple[str, bool, str]]]:
+    """Return the reply without repeated findings and any distinct findings grade.
+
+    A pull request review drops every repeated finding block and fails a
+    reply whose finding block refers to another block. An eval run applies
+    the same two rules, so the grades describe what a review would post. A
+    reply without such a block adds no grade.
+    """
+    rules = mode.get("finding_rules")
+    cleaned = check_review_response.remove_repeated_findings(response, rules)
+    referring = check_review_response.back_reference_lines(cleaned.split("\n"), rules)
+    if not referring:
+        return cleaned, []
+    numbers = ", ".join(str(number) for number in referring[: check_review_response.MAX_REPORTED_LINES])
+    return cleaned, [("distinct findings", False, f"a finding block on report line(s) {numbers} refers to another")]
+
+
 def resolve_model_call(spec: str) -> ModelCall:
     """Return the callable a module:function spec names."""
     module_name, _, function_name = spec.partition(":")
@@ -320,14 +343,16 @@ def run_live(
     for case in cases:
         mode = manifest["modes"][case["mode"]]
         name = f"{case['mode']}/{case['name']}"
-        system_prompt = reviewers.load_prompt(persona_dir, mode["prompt"])
+        system_prompt = envelope.with_review_rules(reviewers.load_prompt(persona_dir, mode["prompt"]))
         model_input = custom_input(case, system_prompt) if custom_input else None
         if model_input is None:
             model_input = default_model_input(case, system_prompt)
         for _run in range(repeat):
-            response = model_call(system_prompt, case["prompt_mode"], model_input)
+            response, rule_grades = apply_review_rules(
+                model_call(system_prompt, case["prompt_mode"], model_input), mode
+            )
             verdicts_by_case.setdefault(name, []).append(final_verdict(response, mode))
-            for label, passed, detail in grade_response(case, response, mode, extension):
+            for label, passed, detail in grade_response(case, response, mode, extension) + rule_grades:
                 checks += 1
                 failures += 0 if passed else 1
                 print(f"  {'pass' if passed else 'FAIL'}  {name} ({label}): {detail}")

@@ -23,6 +23,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   per defect. It forbids a repeated block, one block per character, value,
   path, or reading of one defect, and a block that refers to another
   block. Add `tests/test_engine_distinct_findings_rule.py`.
+- Add `with_review_rules` to `engine/envelope.py`. It appends the
+  untrusted input rule, the findings-only rule, and the distinct findings
+  rule once. `engine/run_review.py` and `engine/run_eval.py` both build
+  the system prompt with it.
 
 ### Fixed
 - Drop repeated findings from every persona reply.
@@ -33,10 +37,19 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   validation. The result, the comment, the annotations, and the failure
   record show each finding once. Add
   `tests/test_engine_repeated_findings.py`.
-- Fail a reply when a finding block refers to another block. A line such
-  as `What: Same as above.` inside a finding block raises a
+- Fail a reply when a finding block refers to another block. A block
+  title or a What, Why it matters, or Fix field that opens with a back
+  reference such as `What: Same as above.` raises a
   `ResponseError` in every mode. The engine retry asks for one block per
-  defect. Add `tests/test_engine_finding_back_reference.py`.
+  defect. Text that places code later in a field, such as `see above the
+  loop`, stays allowed. Add `tests/test_engine_finding_back_reference.py`
+  and `tests/test_engine_back_reference_scope.py`.
+- Grade eval replies under the shared review rules. A live
+  `engine/run_eval.py` run sends the prompt from `with_review_rules`. It
+  drops repeated finding blocks before grading. A finding block that refers
+  to another block adds a failing `distinct findings` grade. The expected
+  prompt in `tests/test_engine_run_eval.py` follows the new prompt with
+  active human approval. Add `tests/test_engine_eval_review_rules.py`.
 
 ## [1.8.7] (2026-12-07)
 

@@ -115,6 +115,11 @@ SELF_DISMISSAL_PATTERN = re.compile(
 REQUIRED_BLOCK_FIELDS = ("What:", "Why it matters:", "Fix:")
 DEFAULT_BLOCK_SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW")
 BULLET_PREFIX_PATTERN = re.compile(r"^(?:[-*+]\s+)")
+# A finding header separates its location from its title with this text.
+TITLE_SEPARATOR = " - "
+# A back reference problem names at most this many report lines. The retry
+# note stays short when a looping reply refers back on every block.
+MAX_REPORTED_LINES = 5
 # A markdown heading ends a finding block. An issue reference such as "#123"
 # or a code line such as "#include" stays inside the block.
 MARKDOWN_HEADING_PATTERN = re.compile(r"^#{1,6}(?:\s|$)")
@@ -127,13 +132,11 @@ MODE_LINE_PATTERN = re.compile(r"^(?:\*\*Mode:\*\*|Mode:)[ \t]*(\S+)[ \t]*$")
 COVERAGE_LABELS = ("Scope:", "Unseen:")
 
 
-# A finding block states its own defect. A block line that points back at
-# another block, such as "What: Same as above.", repeats a finding under a
-# new title and states nothing alone. Only lines inside a finding block
-# count, so a summary line outside every block stays allowed. Each
-# alternative names fixed words, so the pattern cannot backtrack across the
-# line. Words that place code, such as "line 8 above the loop", match no
-# alternative.
+# A finding block states its own defect. A block title or field that opens
+# with a pointer at another block, such as "What: Same as above.", repeats a
+# finding under a new title and states nothing alone. back_reference_lines
+# matches the pattern at the start of that text only. Each alternative names
+# fixed words, so the pattern cannot backtrack across the line.
 _EARLIER_BLOCK = r"(?:above|before|(?:the|that)\s+(?:above|previous|prior|preceding|last|first|earlier|other)\b)"
 _FINDING_NOUN = r"(?:issue|defect|problem|finding|gap|case|check|fix)"
 BACK_REFERENCE_PATTERN = re.compile(
@@ -289,8 +292,30 @@ def block_field_problems(lines: list[str], rules: dict[str, Any] | None) -> list
     return problems
 
 
+def _statement_text(line: str, is_header: bool) -> str:
+    """Return the text a block line states as its own finding, or an empty string.
+
+    A header states its title after the TITLE_SEPARATOR. A What, Why it
+    matters, or Fix line states the text after its label. Other lines, such
+    as wrapped continuation text or a Class line, state no finding.
+    """
+    if is_header:
+        _location, separator, title = line.partition(TITLE_SEPARATOR)
+        return title.strip() if separator else ""
+    label = _field_label(line)
+    for field in REQUIRED_BLOCK_FIELDS:
+        if label.startswith(field):
+            return label[len(field) :].strip()
+    return ""
+
+
 def back_reference_lines(lines: list[str], rules: dict[str, Any] | None) -> list[int]:
-    """Return report line numbers inside a finding block that refer to another block."""
+    """Return report line numbers of a block title or field that opens with a back reference.
+
+    Only the start of a title or field counts. A false match fails the whole
+    review, and a phrase such as "see above the loop" in the middle of a
+    field describes the reviewed code.
+    """
     header = _finding_header_pattern(tuple((rules or {}).get("severities") or DEFAULT_BLOCK_SEVERITIES))
     report = _report_lines(lines)
     numbers: list[int] = []
@@ -300,7 +325,11 @@ def back_reference_lines(lines: list[str], rules: dict[str, Any] | None) -> list
             index += 1
             continue
         end = _block_end(report, index + 1, header)
-        numbers += [number + 1 for number in range(index, end) if BACK_REFERENCE_PATTERN.search(report[number])]
+        numbers += [
+            number + 1
+            for number in range(index, end)
+            if BACK_REFERENCE_PATTERN.match(_statement_text(report[number], number == index))
+        ]
         index = end
     return numbers
 
@@ -494,7 +523,7 @@ def validate_response(
         )
     referring = back_reference_lines(lines, finding_rules)
     if referring:
-        numbers = ", ".join(str(number) for number in referring[:5])
+        numbers = ", ".join(str(number) for number in referring[:MAX_REPORTED_LINES])
         raise ResponseError(
             f"a finding block on report line(s) {numbers} refers to another finding instead of stating its own. "
             "Report each defect once. Merge blocks that restate one defect into one block that lists the "
