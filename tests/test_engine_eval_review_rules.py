@@ -86,6 +86,7 @@ class EvalRepeatTest(unittest.TestCase):
         )
         _calls, output = _run(_reply([BLOCK, BLOCK, BLOCK]), extension)
         self.assertIn("pass  review/block-pr (block count)", output)
+        self.assertNotIn("FAIL  review/block-pr (block count)", output)
 
 
 class EvalBackReferenceTest(unittest.TestCase):

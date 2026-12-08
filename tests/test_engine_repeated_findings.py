@@ -57,6 +57,25 @@ SECOND_FINDING = {
     "title": "The list split has no case for an empty part",
 }
 SEVERITY_RULES = {"severities": ["CRITICAL", "HIGH", "MEDIUM", "LOW"]}
+FIRST_ENTRY_JSON = (
+    '{"severity": "MEDIUM", "file": "app.py", "line": 1, "title": "The list split has no case for a substitution"}'
+)
+SECOND_ENTRY_JSON = (
+    '{"severity": "MEDIUM", "file": "app.py", "line": 1, "title": "The list split has no case for an empty part"}'
+)
+KEPT_FIRST_BLOCK_TEXT = (
+    "[MEDIUM] app.py:1 - The list split has no case for a substitution\n"
+    "  What: no test supplies a list part that holds a substitution.\n"
+    "  Why it matters: a regression runs a second command unseen.\n"
+    "  Fix: add one case with a substitution in the second part.\n"
+)
+KEPT_SECOND_BLOCK_TEXT = (
+    "[MEDIUM] app.py:1 - The list split has no case for an empty part\n"
+    "  What: no test supplies a list with an empty middle part.\n"
+    "  Why it matters: a regression drops empty parts before judging.\n"
+    "  Fix: add one case with an empty middle part.\n"
+)
+VERDICT_TEXT = "VERDICT: NEEDS-HUMAN - findings\n"
 MANIFEST = {
     "persona": "sample",
     "function": "tests",
@@ -94,11 +113,28 @@ class RemoveRepeatedFindingsTest(unittest.TestCase):
         repeated = _reply([FIRST_BLOCK, SECOND_BLOCK, SECOND_BLOCK, SECOND_BLOCK], [FIRST_FINDING, SECOND_FINDING])
         cleaned = validator.remove_repeated_findings(repeated, SEVERITY_RULES)
         self.assertEqual(cleaned.count(SECOND_BLOCK), 1)
-        self.assertEqual(cleaned, _reply([FIRST_BLOCK, SECOND_BLOCK], [FIRST_FINDING, SECOND_FINDING]))
+        expected = (
+            "Findings:\n\n"
+            + KEPT_FIRST_BLOCK_TEXT
+            + "\n"
+            + KEPT_SECOND_BLOCK_TEXT
+            + "\n"
+            + VERDICT_TEXT
+            + 'VERDICT_JSON: {"mode": "PR", "verdict": "NEEDS-HUMAN", "findings": ['
+            + FIRST_ENTRY_JSON
+            + ", "
+            + SECOND_ENTRY_JSON
+            + "]}\n"
+        )
+        self.assertEqual(cleaned, expected)
 
     def test_repeated_entry_kept_once(self):
         repeated = _reply([FIRST_BLOCK, SECOND_BLOCK], [FIRST_FINDING, SECOND_FINDING, SECOND_FINDING, FIRST_FINDING])
         cleaned = validator.remove_repeated_findings(repeated, SEVERITY_RULES)
+        json_lines = [line for line in cleaned.split("\n") if line.startswith("VERDICT_JSON: ")]
+        self.assertEqual(len(json_lines), 1)
+        cleaned_payload = json.loads(json_lines[0][len("VERDICT_JSON: ") :])
+        self.assertEqual(cleaned_payload["findings"], [FIRST_FINDING, SECOND_FINDING])
         _verdict, payload = validator.validate_response(cleaned, "PR", SEVERITY_RULES)
         self.assertEqual(payload["findings"], [FIRST_FINDING, SECOND_FINDING])
 
@@ -109,14 +145,23 @@ class RemoveRepeatedFindingsTest(unittest.TestCase):
     def test_whitespace_variant_counts_as_repeat(self):
         variant = "\n".join(line + "  " for line in SECOND_BLOCK.split("\n"))
         repeated = _reply([SECOND_BLOCK, variant], [SECOND_FINDING])
-        self.assertEqual(
-            validator.remove_repeated_findings(repeated, SEVERITY_RULES), _reply([SECOND_BLOCK], [SECOND_FINDING])
+        expected = (
+            "Findings:\n\n"
+            + KEPT_SECOND_BLOCK_TEXT
+            + "\n"
+            + VERDICT_TEXT
+            + 'VERDICT_JSON: {"mode": "PR", "verdict": "NEEDS-HUMAN", "findings": ['
+            + SECOND_ENTRY_JSON
+            + "]}\n"
         )
+        self.assertEqual(validator.remove_repeated_findings(repeated, SEVERITY_RULES), expected)
 
     def test_reply_without_verdict_deduplicated(self):
         truncated = "\n\n".join([SECOND_BLOCK, SECOND_BLOCK, SECOND_BLOCK, "[MEDIUM] app.py:1 - The list split has"])
         cleaned = validator.remove_repeated_findings(truncated, SEVERITY_RULES)
-        self.assertEqual(cleaned, "\n\n".join([SECOND_BLOCK, "[MEDIUM] app.py:1 - The list split has"]))
+        expected = KEPT_SECOND_BLOCK_TEXT + "\n[MEDIUM] app.py:1 - The list split has"
+        self.assertEqual(cleaned, expected)
+        self.assertEqual(cleaned.count("[MEDIUM] app.py:1 - The list split has no case for an empty part"), 1)
 
 
 class EngineRunTest(unittest.TestCase):
