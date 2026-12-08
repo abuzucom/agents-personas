@@ -115,8 +115,10 @@ SELF_DISMISSAL_PATTERN = re.compile(
 REQUIRED_BLOCK_FIELDS = ("What:", "Why it matters:", "Fix:")
 DEFAULT_BLOCK_SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW")
 BULLET_PREFIX_PATTERN = re.compile(r"^(?:[-*+]\s+)")
-# A finding header separates its location from its title with this text.
-TITLE_SEPARATOR = " - "
+# The header pattern stops after the first digit of the line number. The rest
+# of the line number, a closing backtick, and an optional " - ", ":", or "|"
+# separator precede the title. A header without a separator still has a title.
+TITLE_START_PATTERN = re.compile(r"[\d`]*\s*(?:[-:|]\s*)?")
 # A back reference problem names at most this many report lines. The retry
 # note stays short when a looping reply refers back on every block.
 MAX_REPORTED_LINES = 5
@@ -135,20 +137,34 @@ COVERAGE_LABELS = ("Scope:", "Unseen:")
 # A finding block states its own defect. A block title or field that opens
 # with a pointer at another block, such as "What: Same as above.", repeats a
 # finding under a new title and states nothing alone. back_reference_lines
-# matches the pattern at the start of that text only. A "same as" opener
-# names an earlier block and always counts. A bare phrase such as "See
-# above" counts only as the whole statement with an optional closing mark.
-# "As above, the parser drops the empty part" states its own finding. Each
-# alternative names fixed words, so the pattern cannot backtrack across the
-# line.
-_EARLIER_BLOCK = r"(?:above|before|(?:the|that)\s+(?:above|previous|prior|preceding|last|first|earlier|other)\b)"
+# applies one rule to every opener. BACK_REFERENCE_OPENER_PATTERN matches the
+# pointer at the start of the title or field. The statement counts as a back
+# reference when nothing follows the pointer or when only a scope qualifier
+# follows it. SCOPE_ONLY_REST_PATTERN reads that rest:
+# - "Same as above." and "See above, but for the export path." point back and
+#   add only a scope. Both count.
+# - "Ditto for the export path" adds only a scope and counts.
+# - "As above, the parser drops the empty part" and "Same as the previous
+#   check, the guard is missing here" state a new clause. Neither counts.
+# - "See above the guard" and "Ditto marks hide the part" name code. Neither
+#   counts.
+# Each alternative names fixed words, and the rest pattern repeats one
+# character class, so neither pattern can backtrack across the line.
 _FINDING_NOUN = r"(?:issue|defect|problem|finding|gap|case|check|fix)"
-_SAME_AS_OPENER = (
+_BLOCK_NOUN = rf"(?:{_FINDING_NOUN}|block|one|item|entry)"
+_EARLIER_BLOCK = (
+    r"(?:above|before|(?:the|that)\s+(?:above|previous|prior|preceding|last|first|earlier|other)\b"
+    rf"(?:\s+{_BLOCK_NOUN}\b)?)"
+)
+_REFERENCE_OPENER = (
     rf"(?:same|identical)(?:\s+{_FINDING_NOUN})?\s+(?:as|to)\s+{_EARLIER_BLOCK}"
     r"|(?:same|identical)\s+(?:as|to)\s+(?:the|that)\s+(?:finding|block|one|issue)\s+above"
+    r"|see\s+above|as\s+above|ditto"
 )
-_BARE_STATEMENT = r"(?:see\s+above|as\s+above|ditto)[.;:!]?$"
-BACK_REFERENCE_PATTERN = re.compile(rf"(?:(?:{_SAME_AS_OPENER})\b|{_BARE_STATEMENT})", re.IGNORECASE)
+BACK_REFERENCE_OPENER_PATTERN = re.compile(rf"(?:{_REFERENCE_OPENER})\b", re.IGNORECASE)
+SCOPE_ONLY_REST_PATTERN = re.compile(
+    r"[\s.,;:!()-]*(?:$|(?:but|except|only|also|again|for|in|on|at|with|plus|and|too)\b)", re.IGNORECASE
+)
 
 
 class ResponseError(ValueError):
@@ -294,21 +310,71 @@ def block_field_problems(lines: list[str], rules: dict[str, Any] | None) -> list
     return problems
 
 
-def _statement_text(line: str, is_header: bool) -> str:
-    """Return the text a block line states as its own finding, or an empty string.
+def _header_title(line: str, header: re.Pattern[str]) -> str:
+    """Return the title of a finding header line, with or without a separator."""
+    location = header.match(line)
+    if location is None:
+        return ""
+    start = TITLE_START_PATTERN.match(line, location.end())
+    return line[start.end() :].strip()
 
-    A header states its title after the TITLE_SEPARATOR. A What, Why it
-    matters, or Fix line states the text after its label. Other lines, such
-    as wrapped continuation text or a Class line, state no finding.
+
+def _field_text(line: str) -> tuple[str, str]:
+    """Return the required field label of a block line and the text after it.
+
+    A wrapped continuation line, a Class line, or any other line returns two
+    empty strings. The opener of a field always sits on its labeled line.
     """
-    if is_header:
-        _location, separator, title = line.partition(TITLE_SEPARATOR)
-        return title.strip() if separator else ""
     label = _field_label(line)
     for field in REQUIRED_BLOCK_FIELDS:
         if label.startswith(field):
-            return label[len(field) :].strip()
-    return ""
+            return field, label[len(field) :].strip()
+    return "", ""
+
+
+def _statement_text(line: str, header: re.Pattern[str], is_header: bool) -> str:
+    """Return the text a block line states as its own finding, or an empty string.
+
+    A header states its title. A What, Why it matters, or Fix line states the
+    text after its label. Other lines state no finding.
+    """
+    if is_header:
+        return _header_title(line, header)
+    return _field_text(line)[1]
+
+
+def is_back_reference(text: str) -> bool:
+    """Return whether a title or field text points at another block instead of stating its own finding."""
+    opener = BACK_REFERENCE_OPENER_PATTERN.match(text)
+    if opener is None:
+        return False
+    return SCOPE_ONLY_REST_PATTERN.match(text, opener.end()) is not None
+
+
+def _finding_blocks(lines: list[str], rules: dict[str, Any] | None) -> list[tuple[int, list[str]]]:
+    """Return the report index and the lines of each finding block in report order."""
+    header = _finding_header_pattern(_severities(rules))
+    report = _report_lines(lines)
+    blocks = []
+    index = 0
+    while index < len(report):
+        if not header.match(report[index]):
+            index += 1
+            continue
+        end = _block_end(report, index + 1, header)
+        blocks.append((index, report[index:end]))
+        index = end
+    return blocks
+
+
+def _severities(rules: dict[str, Any] | None) -> tuple[str, ...]:
+    """Return the block header severities of a persona, or the default set."""
+    return tuple((rules or {}).get("severities") or DEFAULT_BLOCK_SEVERITIES)
+
+
+def finding_block_count(lines: list[str], rules: dict[str, Any] | None) -> int:
+    """Return the number of finding blocks in the report."""
+    return len(_finding_blocks(lines, rules))
 
 
 def back_reference_lines(lines: list[str], rules: dict[str, Any] | None) -> list[int]:
@@ -318,21 +384,45 @@ def back_reference_lines(lines: list[str], rules: dict[str, Any] | None) -> list
     review, and a phrase such as "see above the loop" in the middle of a
     field describes the reviewed code.
     """
-    header = _finding_header_pattern(tuple((rules or {}).get("severities") or DEFAULT_BLOCK_SEVERITIES))
-    report = _report_lines(lines)
-    numbers: list[int] = []
-    index = 0
-    while index < len(report):
-        if not header.match(report[index]):
-            index += 1
+    header = _finding_header_pattern(_severities(rules))
+    return [
+        index + offset + 1
+        for index, block in _finding_blocks(lines, rules)
+        for offset, line in enumerate(block)
+        if is_back_reference(_statement_text(line, header, offset == 0))
+    ]
+
+
+def _restatement_key(block: list[str]) -> tuple[str, ...]:
+    """Return the What, Why it matters, and Fix text of a block, or an empty tuple.
+
+    Case and inner whitespace differ between rewordings of one block title.
+    They never change what the fields state. A block that lacks a required
+    field returns an empty tuple, and block_field_problems reports it.
+    """
+    statements = dict(_field_text(line) for line in block[1:])
+    statements.pop("", None)
+    if any(field not in statements for field in REQUIRED_BLOCK_FIELDS):
+        return ()
+    return tuple(" ".join(statements[field].casefold().split()) for field in REQUIRED_BLOCK_FIELDS)
+
+
+def restated_block_lines(lines: list[str], rules: dict[str, Any] | None) -> list[int]:
+    """Return report line numbers of each block header that restates an earlier block under another title.
+
+    remove_repeated_findings drops an exact copy. A copy with a new title
+    keeps the What, Why it matters, and Fix of the earlier block. It reports
+    the same defect twice and fails the reply.
+    """
+    seen: set[tuple[str, ...]] = set()
+    numbers = []
+    for index, block in _finding_blocks(lines, rules):
+        key = _restatement_key(block)
+        if not key:
             continue
-        end = _block_end(report, index + 1, header)
-        numbers += [
-            number + 1
-            for number in range(index, end)
-            if BACK_REFERENCE_PATTERN.match(_statement_text(report[number], number == index))
-        ]
-        index = end
+        if key in seen:
+            numbers.append(index + 1)
+        seen.add(key)
     return numbers
 
 
@@ -400,7 +490,7 @@ def remove_repeated_findings(response: str, rules: dict[str, Any] | None = None)
     too.
     """
     lines = response.split("\n")
-    header = _finding_header_pattern(tuple((rules or {}).get("severities") or DEFAULT_BLOCK_SEVERITIES))
+    header = _finding_header_pattern(_severities(rules))
     report = _report_lines(lines)
     tail = lines[len(report) :]
     json_indexes = [index for index, line in enumerate(tail) if line.startswith(VERDICT_JSON_PREFIX)]
@@ -491,7 +581,8 @@ def validate_response(
     narration fallback cannot post a finding with no required fix.
     Every finding block must carry each REQUIRED_BLOCK_FIELDS label under
     the same rule. No finding block may refer to another block in place of
-    its own statement under the same rule.
+    its own statement under the same rule. No finding block may repeat the
+    fields of an earlier block under another title under the same rule.
     """
     if len(response.encode("utf-8")) > RESPONSE_LIMIT:
         raise ResponseError("response exceeds the configured limit")
@@ -530,6 +621,14 @@ def validate_response(
             f"a finding block on report line(s) {numbers} refers to another finding instead of stating its own. "
             "Report each defect once. Merge blocks that restate one defect into one block that lists the "
             "variants, and keep one VERDICT_JSON entry per block"
+        )
+    restated = restated_block_lines(lines, finding_rules)
+    if restated:
+        numbers = ", ".join(str(number) for number in restated[:MAX_REPORTED_LINES])
+        raise ResponseError(
+            f"the finding block on report line(s) {numbers} repeats the What, Why it matters, and Fix of an "
+            "earlier block under another title. Report each defect once. Remove each such block and its "
+            "VERDICT_JSON entry, or merge the titles into the earlier block"
         )
     narration = [] if allow_narration else process_narration_lines(response)
     if narration:

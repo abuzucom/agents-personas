@@ -1,42 +1,45 @@
-"""Test the bare back reference phrases. "See above", "As above", and "Ditto" fail only as a whole statement.
+"""Test the bare back reference phrases "See above", "As above", and "Ditto".
 
 A block title or field that is nothing but "See above." states no finding.
-The same words can open a self-contained statement, such as "As above, the
-parser drops the empty part". A false match fails the whole review, so a
-bare phrase counts only when it makes up the whole title or field.
+The same holds when only a scope follows the phrase, as in "See above, but
+for the export path". The same words can also open a self-contained
+statement, such as "As above, the parser drops the empty part". A false
+match fails the whole review, so such a statement stays allowed.
 """
 
-import importlib.util
 import json
-import sys
 import unittest
-from pathlib import Path
-
-ENGINE_DIR = Path(__file__).resolve().parent.parent / "engine"
-
-
-def _load(name: str):
-    spec = importlib.util.spec_from_file_location(name, ENGINE_DIR / f"{name}.py")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
 
 from tests import engine_loader
 
 with engine_loader.isolated_imports():
-    validator = _load("check_review_response")
+    validator = engine_loader.load_module(
+        "check_review_response", engine_loader.REPO_ROOT / "engine" / "check_review_response.py"
+    )
 
 SEVERITY_RULES = {"severities": ["CRITICAL", "HIGH", "MEDIUM", "LOW"]}
+DEFAULT_TITLE = "The parser drops the empty part"
 FIELDS = {
     "What:": "the parser drops the empty part.",
     "Why it matters:": "a list with an empty part runs as two commands.",
     "Fix:": "reject the empty part.",
 }
+BARE_PHRASES = ("See above.", "see above", "As above.", "Ditto.", "ditto", "See above;")
+SCOPE_ONLY_STATEMENTS = (
+    "See above, but for the export path.",
+    "As above in the export path.",
+    "Ditto for the export path.",
+    "Same as above, but for the export path.",
+)
+SELF_CONTAINED_STATEMENTS = (
+    "As above, the parser drops the empty part.",
+    "See above the guard for the shared helper.",
+    "Ditto marks in the fixture hide the empty part.",
+    "Same as the previous check, the guard is missing here.",
+)
 
 
-def _response(title: str = "The parser drops the empty part", **overrides: str) -> str:
+def _response(title: str = DEFAULT_TITLE, **overrides: str) -> str:
     """Return a NEEDS-HUMAN reply with one finding block and the named field overrides."""
     fields = {**FIELDS, **overrides}
     lines = [f"[HIGH] gate.py:10 - {title}"] + [f"  {label} {text}" for label, text in fields.items()]
@@ -49,29 +52,51 @@ def _referring(reply: str) -> list[int]:
     return validator.back_reference_lines(reply.split("\n"), SEVERITY_RULES)
 
 
+def _line_number(reply: str, prefix: str) -> int:
+    """Return the 1-based number of the first reply line that starts with prefix."""
+    return next(index for index, line in enumerate(reply.split("\n"), 1) if line.startswith(prefix))
+
+
 class BareBackReferenceTest(unittest.TestCase):
-    """A bare phrase fails only as the whole statement."""
+    """A bare phrase fails alone or with a scope only. It passes as the opener of a new clause."""
+
+    def assert_rejected_everywhere(self, text: str) -> None:
+        for label in FIELDS:
+            reply = _response(**{label: text})
+            self.assertEqual(_referring(reply), [_line_number(reply, f"  {label} ")])
+            with self.assertRaisesRegex(validator.ResponseError, "refers to another finding"):
+                validator.validate_response(reply, "PR", SEVERITY_RULES)
+        titled = _response(title=text)
+        self.assertEqual(_referring(titled), [_line_number(titled, "[HIGH]")])
 
     def test_bare_phrase_alone_rejected(self):
-        for text in ("See above.", "see above", "As above.", "Ditto.", "ditto", "See above;"):
+        for text in BARE_PHRASES:
             with self.subTest(text=text):
-                self.assertEqual(_referring(_response(**{"What:": text})), [2])
-                self.assertEqual(_referring(_response(title=text)), [1])
+                self.assert_rejected_everywhere(text)
+
+    def test_scope_only_rest_rejected(self):
+        for text in SCOPE_ONLY_STATEMENTS:
+            with self.subTest(text=text):
+                self.assert_rejected_everywhere(text)
 
     def test_bare_phrase_opening_statement_accepted(self):
-        statements = (
-            "As above, the parser drops the empty part.",
-            "See above the guard for the shared helper.",
-            "Ditto marks in the fixture hide the empty part.",
-        )
-        for text in statements:
-            with self.subTest(text=text):
-                self.assertEqual(_referring(_response(**{"What:": text})), [])
+        for text in SELF_CONTAINED_STATEMENTS:
+            for label in FIELDS:
+                with self.subTest(text=text, label=label):
+                    reply = _response(**{label: text})
+                    self.assertEqual(_referring(reply), [])
+                    verdict, _payload = validator.validate_response(reply, "PR", SEVERITY_RULES)
+                    self.assertEqual(verdict, "NEEDS-HUMAN")
+            with self.subTest(text=text, label="title"):
                 self.assertEqual(_referring(_response(title=text)), [])
-                self.assertEqual(_referring(_response(**{"Fix:": text})), [])
 
-    def test_same_as_opening_still_rejected(self):
-        self.assertEqual(_referring(_response(**{"What:": "Same as above, but for the export path."})), [2])
+    def test_is_back_reference_on_text(self):
+        for text in (*BARE_PHRASES, *SCOPE_ONLY_STATEMENTS):
+            with self.subTest(text=text):
+                self.assertTrue(validator.is_back_reference(text))
+        for text in (*SELF_CONTAINED_STATEMENTS, "", "The guard is absent."):
+            with self.subTest(text=text):
+                self.assertFalse(validator.is_back_reference(text))
 
 
 if __name__ == "__main__":

@@ -304,20 +304,44 @@ def grade_response(case: dict, response: str, mode: dict, extension=None) -> lis
 
 
 def apply_review_rules(response: str, mode: dict) -> tuple[str, list[tuple[str, bool, str]]]:
-    """Return the reply without repeated findings and any distinct findings grade.
+    """Return the reply without repeated findings and a failing grade for each broken distinct findings rule.
 
-    A pull request review drops every repeated finding block and fails a
-    reply whose finding block refers to another block. An eval run applies
-    the same two rules, so the grades describe what a review would post. A
-    reply without such a block adds no grade.
+    A pull request review drops every repeated finding block. It fails a
+    reply whose finding block refers to another block or repeats the fields
+    of an earlier block under another title. An eval run applies the same
+    rules, so the grades describe what a review would post. A removed repeat
+    adds a failing grade too, so an eval shows a persona that loops. A reply
+    that breaks no rule adds no grade.
     """
     rules = mode.get("finding_rules")
     cleaned = check_review_response.remove_repeated_findings(response, rules)
-    referring = check_review_response.back_reference_lines(cleaned.split("\n"), rules)
-    if not referring:
-        return cleaned, []
-    numbers = ", ".join(str(number) for number in referring[: check_review_response.MAX_REPORTED_LINES])
-    return cleaned, [("distinct findings", False, f"a finding block on report line(s) {numbers} refers to another")]
+    lines = cleaned.split("\n")
+    removed = check_review_response.finding_block_count(
+        response.split("\n"), rules
+    ) - check_review_response.finding_block_count(lines, rules)
+    grades = []
+    if removed:
+        grades.append(("repeated findings", False, f"the reply printed {removed} finding block(s) more than once"))
+    referring = check_review_response.back_reference_lines(lines, rules)
+    if referring:
+        grades.append((
+            "distinct findings",
+            False,
+            f"a finding block on report line(s) {_line_list(referring)} refers to another",
+        ))
+    restated = check_review_response.restated_block_lines(lines, rules)
+    if restated:
+        grades.append((
+            "restated findings",
+            False,
+            f"the finding block on report line(s) {_line_list(restated)} repeats an earlier one",
+        ))
+    return cleaned, grades
+
+
+def _line_list(numbers: list[int]) -> str:
+    """Return the first report line numbers of a grade detail as a comma list."""
+    return ", ".join(str(number) for number in numbers[: check_review_response.MAX_REPORTED_LINES])
 
 
 def resolve_model_call(spec: str) -> ModelCall:

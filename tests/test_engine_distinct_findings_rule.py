@@ -31,8 +31,13 @@ class DistinctFindingsRuleTest(unittest.TestCase):
         for prompt in self.prompts():
             with self.subTest(prompt=prompt[:40]):
                 self.assertTrue(prompt.startswith(PERSONA_POLICY))
-                self.assertIn(envelope.FINDINGS_ONLY_RULE, prompt)
-                self.assertIn(envelope.DISTINCT_FINDINGS_RULE, prompt)
+                self.assertEqual(prompt.count(envelope.FENCE_RULE), 1)
+                self.assertEqual(prompt.count(envelope.FINDINGS_ONLY_RULE), 1)
+                self.assertEqual(prompt.count(envelope.DISTINCT_FINDINGS_RULE), 1)
+                self.assertLess(prompt.index(envelope.FENCE_RULE), prompt.index(envelope.FINDINGS_ONLY_RULE))
+                self.assertLess(
+                    prompt.index(envelope.FINDINGS_ONLY_RULE), prompt.index(envelope.DISTINCT_FINDINGS_RULE)
+                )
 
     def test_rule_appended_once(self):
         prompt = envelope.with_distinct_findings_rule("Persona prompt.")
@@ -44,6 +49,21 @@ class DistinctFindingsRuleTest(unittest.TestCase):
         self.assertIn("Report each defect once", rule)
         self.assertIn("one block", rule)
         self.assertIn("Same as above", rule)
+
+    def test_rule_phrases_fail_validation(self):
+        validator = fixture.run_review.check_review_response
+        block = (
+            "[HIGH] app.py:1 - The parser drops the empty part\n"
+            "  What: the parser drops the empty part.\n"
+            "  Why it matters: a list runs as two commands.\n"
+            "  Fix: reject the empty part."
+        )
+        for phrase in ("Same as above.", "See above.", "Ditto."):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase.rstrip("."), envelope.DISTINCT_FINDINGS_RULE)
+                referring = block.replace("  What: the parser drops the empty part.", f"  What: {phrase}")
+                lines = [*f"{block}\n\n{referring}".split("\n")]
+                self.assertEqual(validator.back_reference_lines(lines, None), [len(block.split("\n")) + 3])
 
 
 if __name__ == "__main__":

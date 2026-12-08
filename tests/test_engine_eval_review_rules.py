@@ -9,6 +9,7 @@ distinct findings grade.
 
 import io
 import json
+import re
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -42,6 +43,12 @@ def _reply(blocks: list[str]) -> str:
 
 def _run(reply: str, extension: str | None = None) -> tuple[list, str]:
     """Run one review case against a fixed reply. Return the model calls and the printed output."""
+    calls, output, _failures = _run_counted(reply, extension)
+    return calls, output
+
+
+def _run_counted(reply: str, extension: str | None = None) -> tuple[list, str, int]:
+    """Run one review case against a fixed reply. Return the calls, the output, and the failure count."""
     calls = []
 
     def call_model(system_prompt: str, mode: str, case_text: str) -> str:
@@ -56,8 +63,8 @@ def _run(reply: str, extension: str | None = None) -> tuple[list, str]:
         cases, _ = persona.collect()
         loaded = run_eval.load_extension(persona.persona_dir)
         with redirect_stdout(io.StringIO()) as output:
-            run_eval.run_live(persona.persona_dir, persona.manifest, cases, call_model, loaded)
-    return calls, output.getvalue()
+            failures = run_eval.run_live(persona.persona_dir, persona.manifest, cases, call_model, loaded)
+    return calls, output.getvalue(), failures
 
 
 class EvalPromptTest(unittest.TestCase):
@@ -82,20 +89,29 @@ class EvalRepeatTest(unittest.TestCase):
     def test_graded_reply_without_repeats(self):
         extension = (
             "def grade_response(case, response):\n"
-            "    return [('block count', response.count('[HIGH] app.py:3') == 1, 'one copy')]\n"
+            "    copies = response.count('[HIGH] app.py:3')\n"
+            "    return [('block count', copies == 1, f'copies={copies}')]\n"
         )
-        _calls, output = _run(_reply([BLOCK, BLOCK, BLOCK]), extension)
-        self.assertIn("pass  review/block-pr (block count)", output)
+        _calls, output, failures = _run_counted(_reply([BLOCK, BLOCK, BLOCK]), extension)
+        self.assertIn("pass  review/block-pr (block count): copies=1", output)
         self.assertNotIn("FAIL  review/block-pr (block count)", output)
+        self.assertIn("FAIL  review/block-pr (repeated findings): the reply printed 2 finding block(s)", output)
+        self.assertEqual(failures, 1)
 
 
 class EvalBackReferenceTest(unittest.TestCase):
     """A finding block that refers to another block fails a distinct findings grade."""
 
     def test_back_reference_fails_grade(self):
-        _calls, output = _run(_reply([BLOCK, BACK_REFERENCE_BLOCK]))
-        self.assertIn("FAIL  review/block-pr (distinct findings)", output)
-        self.assertIn("report line(s) 7", output)
+        reply = _reply([BLOCK, BACK_REFERENCE_BLOCK])
+        line_number = reply.split("\n").index("  What: Same as above.") + 1
+        _calls, output, failures = _run_counted(reply)
+        self.assertIn(
+            f"FAIL  review/block-pr (distinct findings): a finding block on report line(s) {line_number}", output
+        )
+        self.assertEqual(failures, 1)
+        passed, total = re.search(r"(\d+)/(\d+) response checks passed", output).groups()
+        self.assertEqual(int(total) - int(passed), 1)
 
     def test_clean_reply_adds_no_grade(self):
         _calls, output = _run(_reply([BLOCK]))

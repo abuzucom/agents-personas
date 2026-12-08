@@ -8,27 +8,15 @@ reviewed code and stays allowed. A false match fails the whole review, so
 the rule reads only where a block states its own finding.
 """
 
-import importlib.util
 import json
-import sys
 import unittest
-from pathlib import Path
-
-ENGINE_DIR = Path(__file__).resolve().parent.parent / "engine"
-
-
-def _load(name: str):
-    spec = importlib.util.spec_from_file_location(name, ENGINE_DIR / f"{name}.py")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
 
 from tests import engine_loader
 
 with engine_loader.isolated_imports():
-    validator = _load("check_review_response")
+    validator = engine_loader.load_module(
+        "check_review_response", engine_loader.REPO_ROOT / "engine" / "check_review_response.py"
+    )
 
 SEVERITY_RULES = {"severities": ["CRITICAL", "HIGH", "MEDIUM", "LOW"]}
 FIELDS = {
@@ -89,10 +77,17 @@ class BackReferenceScopeTest(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assert_accepted(_response([_block(what=text)]))
+                self.assert_rejected(_response([_block(what="See above.")]))
 
     def test_continuation_line_accepted(self):
-        block = _block() + "\n    same as above for the export path, which also skips the check."
-        self.assert_accepted(_response([block]))
+        continuation = "same as above for the export path, which also skips the check."
+        block = _block() + f"\n    {continuation}"
+        reply = _response([block])
+        self.assert_accepted(reply)
+        _verdict, payload = validator.validate_response(reply, "PR", SEVERITY_RULES)
+        self.assertEqual(len(payload["findings"]), 1)
+        self.assertIn(f"  What: {FIELDS['What:']}", reply.split("\n"))
+        self.assert_rejected(_response([_block(what=continuation)]))
 
 
 if __name__ == "__main__":

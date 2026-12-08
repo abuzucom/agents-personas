@@ -81,6 +81,9 @@ DISTINCT_FINDINGS_RULE = (
 def with_review_rules(system_prompt: str) -> str:
     """Return the persona prompt with every shared review rule appended once.
 
+    The rules follow the persona prompt in this order: the untrusted input
+    rule, the findings-only rule, then the distinct findings rule. A rule the
+    prompt already holds keeps its place and is not appended again.
     engine/run_review.py and engine/run_eval.py both send this prompt, so an
     eval run grades a persona under the rules a pull request review applies.
     """

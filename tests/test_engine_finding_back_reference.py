@@ -8,27 +8,15 @@ retry asks the model to state the defect or to merge the blocks. No persona
 opts in or out.
 """
 
-import importlib.util
 import json
-import sys
 import unittest
-from pathlib import Path
-
-ENGINE_DIR = Path(__file__).resolve().parent.parent / "engine"
-
-
-def _load(name: str):
-    spec = importlib.util.spec_from_file_location(name, ENGINE_DIR / f"{name}.py")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
 
 from tests import engine_loader
 
 with engine_loader.isolated_imports():
-    validator = _load("check_review_response")
+    validator = engine_loader.load_module(
+        "check_review_response", engine_loader.REPO_ROOT / "engine" / "check_review_response.py"
+    )
 
 SEVERITY_RULES = {"severities": ["CRITICAL", "HIGH", "MEDIUM", "LOW"]}
 FIRST_BLOCK = (
@@ -88,7 +76,9 @@ class BackReferenceTest(unittest.TestCase):
 
     def test_back_reference_names_report_line(self):
         reply = _response([FIRST_BLOCK, _second_block("What:", "Same as above.")])
-        with self.assertRaisesRegex(validator.ResponseError, r"report line\(s\) 7\b"):
+        line_number = reply.split("\n").index("  What: Same as above.") + 1
+        self.assertEqual(validator.back_reference_lines(reply.split("\n"), SEVERITY_RULES), [line_number])
+        with self.assertRaisesRegex(validator.ResponseError, rf"report line\(s\) {line_number}\b"):
             validator.validate_response(reply, "PR", SEVERITY_RULES)
 
     def test_standalone_blocks_pass(self):
@@ -109,8 +99,12 @@ class BackReferenceTest(unittest.TestCase):
 
     def test_prose_outside_blocks_passes(self):
         reply = "Summary: same as above for the remaining paths.\n\n" + _response([FIRST_BLOCK])
+        self.assertEqual(validator.back_reference_lines(reply.split("\n"), SEVERITY_RULES), [])
         verdict, _payload = validator.validate_response(reply, "PR", SEVERITY_RULES)
         self.assertEqual(verdict, "NEEDS-HUMAN")
+        inside = _response([FIRST_BLOCK, _second_block("What:", "same as above for the remaining paths.")])
+        with self.assertRaisesRegex(validator.ResponseError, "refers to another finding"):
+            validator.validate_response(inside, "PR", SEVERITY_RULES)
 
 
 if __name__ == "__main__":

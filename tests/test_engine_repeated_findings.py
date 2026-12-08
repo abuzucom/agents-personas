@@ -5,32 +5,21 @@ engine keeps the first copy of each finding block and each VERDICT_JSON
 finding entry and drops every later copy. No persona opts in or out.
 """
 
-import importlib.util
 import json
 import os
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
-
-REPO_ROOT = Path(__file__).resolve().parent.parent
-ENGINE_DIR = REPO_ROOT / "engine"
-
-
-def _load(name: str):
-    spec = importlib.util.spec_from_file_location(name, ENGINE_DIR / f"{name}.py")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
+from unittest import mock
 
 from tests import engine_loader
 
+ENGINE_DIR = engine_loader.REPO_ROOT / "engine"
+
 with engine_loader.isolated_imports():
-    validator = _load("check_review_response")
-    run_review = _load("run_review")
+    validator = engine_loader.load_module("check_review_response", ENGINE_DIR / "check_review_response.py")
+    run_review = engine_loader.load_module("run_review", ENGINE_DIR / "run_review.py")
 
 FIRST_BLOCK = (
     "[MEDIUM] app.py:1 - The list split has no case for a substitution\n"
@@ -133,6 +122,9 @@ class RemoveRepeatedFindingsTest(unittest.TestCase):
         cleaned = validator.remove_repeated_findings(repeated, SEVERITY_RULES)
         json_lines = [line for line in cleaned.split("\n") if line.startswith("VERDICT_JSON: ")]
         self.assertEqual(len(json_lines), 1)
+        self.assertEqual(json_lines[0].count(FIRST_ENTRY_JSON), 1)
+        self.assertEqual(json_lines[0].count(SECOND_ENTRY_JSON), 1)
+        self.assertLess(json_lines[0].index(FIRST_ENTRY_JSON), json_lines[0].index(SECOND_ENTRY_JSON))
         cleaned_payload = json.loads(json_lines[0][len("VERDICT_JSON: ") :])
         self.assertEqual(cleaned_payload["findings"], [FIRST_FINDING, SECOND_FINDING])
         _verdict, payload = validator.validate_response(cleaned, "PR", SEVERITY_RULES)
@@ -169,8 +161,9 @@ class EngineRunTest(unittest.TestCase):
 
     def setUp(self):
         if "PERSONAS_REQUIRE_SANDBOX" not in os.environ:
-            os.environ["PERSONAS_REQUIRE_SANDBOX"] = "0"
-            self.addCleanup(os.environ.pop, "PERSONAS_REQUIRE_SANDBOX", None)
+            environment = mock.patch.dict(os.environ, {"PERSONAS_REQUIRE_SANDBOX": "0"})
+            environment.start()
+            self.addCleanup(environment.stop)
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         base_dir = Path(temp.name)
@@ -219,6 +212,26 @@ class EngineRunTest(unittest.TestCase):
         result = self.run_mode()
         self.assertEqual(result["findings"], [FIRST_FINDING, SECOND_FINDING])
         self.assertEqual([report.count(SECOND_BLOCK) for report in result["reports"]], [1])
+        self.assertEqual([report.count(FIRST_BLOCK) for report in result["reports"]], [1])
+        expected_report = (
+            "Findings:\n\n"
+            + KEPT_FIRST_BLOCK_TEXT
+            + "\n"
+            + KEPT_SECOND_BLOCK_TEXT
+            + "\n"
+            + VERDICT_TEXT
+            + 'VERDICT_JSON: {"mode": "PR", "verdict": "NEEDS-HUMAN", "findings": ['
+            + FIRST_ENTRY_JSON
+            + ", "
+            + SECOND_ENTRY_JSON
+            + "]}\n"
+        )
+        self.assertEqual(result["reports"], [expected_report])
+        self.assertEqual(result["chunk_results"][0]["report"], expected_report)
+        self.assertIn(
+            "The engine removed 1 repeated finding block(s) from the model replies before validation.",
+            result["notes"],
+        )
 
 
 if __name__ == "__main__":

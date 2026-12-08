@@ -38,24 +38,43 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   record show each finding once. Add
   `tests/test_engine_repeated_findings.py`.
 - Fail a reply when a finding block refers to another block. A block
-  title or a What, Why it matters, or Fix field that opens with a back
-  reference such as `What: Same as above.` raises a
-  `ResponseError` in every mode. The engine retry asks for one block per
-  defect. Text that places code later in a field, such as `see above the
-  loop`, stays allowed. A bare `See above`, `As above`, or `Ditto` counts
-  only as the whole title or field. Add
-  `tests/test_engine_bare_back_reference.py`.
-- Tighten `tests/test_engine_repeated_findings.py` to compare against
-  literal expected replies and to parse the cleaned VERDICT_JSON line.
-  `tests/test_engine_eval_review_rules.py` also rejects a failing block
-  count grade. Active human approval covers both test edits. Add `tests/test_engine_finding_back_reference.py`
-  and `tests/test_engine_back_reference_scope.py`.
+  title or a What, Why it matters, or Fix field that opens with a pointer
+  such as `Same as above`, `See above`, `As above`, `Ditto`, or `Same as
+  the previous finding` raises a `ResponseError` in every mode when
+  nothing or only a scope follows the pointer. `See above, but for the
+  export path` fails. `As above, the parser drops the empty part` and
+  `Same as the previous check, the guard is missing here` state a new
+  clause and pass. Text that places code, such as `see above the loop`,
+  stays allowed. The header title counts with or without a ` - `
+  separator. Add `tests/test_engine_finding_back_reference.py`,
+  `tests/test_engine_back_reference_scope.py`,
+  `tests/test_engine_bare_back_reference.py`, and
+  `tests/test_engine_back_reference_coverage.py`.
+- Fail a reply when a finding block repeats the What, Why it matters,
+  and Fix of an earlier block under another title. Case and inner spacing
+  never make the fields distinct. Add
+  `tests/test_engine_restated_findings.py`.
+- Keep removed repeats visible. The retry note tells the model how many
+  repeated blocks the engine removed. result.json gains a note with the
+  count. failure.json and its pull request comment count the removed
+  blocks per rejected reply. A reply that keeps more VERDICT_JSON entries
+  than blocks after the removal fails validation. Add
+  `tests/test_engine_repeat_visibility.py` and
+  `tests/test_engine_repeat_removal_edges.py`.
 - Grade eval replies under the shared review rules. A live
   `engine/run_eval.py` run sends the prompt from `with_review_rules`. It
-  drops repeated finding blocks before grading. A finding block that refers
-  to another block adds a failing `distinct findings` grade. The expected
-  prompt in `tests/test_engine_run_eval.py` follows the new prompt with
-  active human approval. Add `tests/test_engine_eval_review_rules.py`.
+  drops repeated finding blocks before grading. A removed repeat, a back
+  reference, and a restated block each add a failing grade. Add
+  `tests/test_engine_eval_review_rules.py` and
+  `tests/test_engine_eval_rule_grades.py`.
+- Document the rule order of `with_review_rules`. Add
+  `tests/test_engine_review_rules_prompt.py`.
+- Tighten the tests that the persona reviews flagged. Expected values are
+  literal text or computed report line numbers. Prompt tests check the
+  count and order of each rule. The engine tests load modules through
+  `tests/engine_loader.py` and patch the environment per test. Active
+  human approval covers each edit to an existing test, including the
+  expected prompt in `tests/test_engine_run_eval.py`.
 
 ## [1.8.7] (2026-12-07)
 
