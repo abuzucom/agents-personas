@@ -82,13 +82,16 @@ class RepeatVisibilityTest(unittest.TestCase):
         self.assertTrue(prompts[1].endswith(f"{REPEAT_NOTE_ONE}\n"))
         self.assertIn("refers to another finding", prompts[1])
         self.assertNotIn("more than once", prompts[0])
-        self.assertEqual(result["notes"], [])
+        note = "The engine removed 1 repeated finding block(s) from the model replies before validation."
+        self.assertEqual(result["notes"], [note])
 
     def test_retry_note_counts_two_repeats(self):
         looping = _blocks_reply([OWN_BLOCK, OWN_BLOCK, OWN_BLOCK, REFERRING_BLOCK], [FINDING, FINDING])
         self.script(looping, fixture._reply("APPROVE"))
         run_review.run_mode(self.options())
         self.assertTrue(self.prompts()[1].endswith(f"{REPEAT_NOTE_TWO}\n"))
+        self.assertIn("printed 2 finding block(s) more than once", self.prompts()[1])
+        self.assertNotIn("printed 1 finding block(s)", self.prompts()[1])
 
     def test_result_note_counts_removed_repeats(self):
         self.script(_blocks_reply([OWN_BLOCK, OWN_BLOCK, OWN_BLOCK], [FINDING]))
@@ -148,7 +151,8 @@ class RepeatVisibilityTest(unittest.TestCase):
         result = run_review.run_mode(self.options())
         self.assertEqual((result["verdict"], result["findings"]), ("NEEDS-HUMAN", [FINDING]))
         self.assertTrue(result["chunk_results"][0]["reason"].startswith("process narration after one retry"))
-        note = "The engine removed 1 repeated finding block(s) from the model replies before validation."
+        # Each of the two narrating replies repeats one block. The chunk counts both attempts.
+        note = "The engine removed 2 repeated finding block(s) from the model replies before validation."
         self.assertEqual(result["notes"], [note])
 
     def test_confirmation_sums_counts(self):

@@ -344,6 +344,8 @@ def review_chunk(
     note = ""
     problem = ""
     attempts: list[dict] = []
+    # The chunk result counts the repeats the engine removed from every attempt.
+    removed_total = 0
     for attempt in range(2):
         # Only the latest attempt decides the fallback. Each attempt starts clear.
         narrated: NarratedReply | None = None
@@ -359,6 +361,7 @@ def review_chunk(
         response, removed, _entries = check_review_response.remove_repeated_findings_counted(
             completed.stdout, finding_rules
         )
+        removed_total += removed
         try:
             verdict, payload = validate_reply(
                 response,
@@ -374,9 +377,11 @@ def review_chunk(
             attempts.append({"reply": response, "problem": problem, "repeats_removed": removed})
             note = retry_note(problem, removed)
             if isinstance(error, check_review_response.NarrationError):
-                narrated = NarratedReply(response, usage_path, removed)
+                narrated = NarratedReply(response, usage_path, removed_total)
             continue
-        return ChunkResult(verdict, payload["findings"], response, read_usage(usage_path), repeats_removed=removed)
+        return ChunkResult(
+            verdict, payload["findings"], response, read_usage(usage_path), repeats_removed=removed_total
+        )
     if narrated is not None:
         return narration_fallback(
             narrated, case_path, json_mode, finding_rules, persona_dir, problem, attempts, ignore_paths

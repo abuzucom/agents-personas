@@ -123,7 +123,9 @@ class EvalBackReferenceTest(unittest.TestCase):
         self.assertEqual(int(total) - int(passed), 1)
 
     def test_clean_reply_adds_no_grade(self):
-        _calls, output = _run(_reply([BLOCK]))
+        reply = _reply([BLOCK])
+        self.assertEqual(run_eval.apply_review_rules(reply, {}), (reply, []))
+        _calls, output = _run(reply)
         self.assertNotIn("distinct findings", output)
         self.assertIn("1/1 response checks passed", output)
 

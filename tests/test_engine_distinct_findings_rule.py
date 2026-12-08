@@ -50,6 +50,15 @@ class DistinctFindingsRuleTest(unittest.TestCase):
         self.assertIn("Report each defect once", rule)
         self.assertIn("one block", rule)
         self.assertIn("Same as above", rule)
+        for prohibition in (
+            "Never print a block twice.",
+            "Never split one defect into several blocks",
+            "Never manufacture a second reading of a defect",
+            "A block never refers to another block",
+            "Each VERDICT_JSON entry matches one block.",
+        ):
+            with self.subTest(prohibition=prohibition):
+                self.assertIn(prohibition, rule)
 
     def test_rule_phrases_fail_validation(self):
         validator = fixture.run_review.check_review_response

@@ -161,6 +161,8 @@ class BlockLayoutTest(unittest.TestCase):
         block = _block().replace("  What: the export skips it.", "  What:")
         reply = _response([OWN_BLOCK, block])
         self.assertEqual(validator.back_reference_lines(reply.split("\n"), SEVERITY_RULES), [])
+        self.assertEqual(validator.block_field_problems(reply.split("\n"), SEVERITY_RULES), [])
+        self.assertEqual(validator.validate_response(reply, "PR", SEVERITY_RULES)[0], "NEEDS-HUMAN")
 
     def test_reply_without_block(self):
         reply = _response([], prefix="Same as above.\nDitto.\n")

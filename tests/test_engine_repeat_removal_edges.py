@@ -70,8 +70,11 @@ class VerdictJsonShapeTest(unittest.TestCase):
         last = 'VERDICT_JSON: {"mode": "PR", "verdict": "BLOCK", "findings": [' + ENTRY + ", " + ENTRY + "]}"
         reply = f"{BLOCK}\n\nVERDICT: BLOCK\n{earlier}\n{last}\n"
         cleaned = validator.remove_repeated_findings(reply, SEVERITY_RULES).split("\n")
-        self.assertEqual(cleaned[-3], earlier)
-        self.assertEqual(cleaned[-2].count('"line": 3'), 1)
+        json_lines = [line for line in cleaned if line.startswith("VERDICT_JSON:")]
+        self.assertEqual(len(json_lines), 2)
+        self.assertEqual(json_lines[0], earlier)
+        self.assertEqual(json_lines[0].count('"line": 3'), 2)
+        self.assertEqual(json_lines[1].count('"line": 3'), 1)
 
     def test_json_above_verdict_unchanged(self):
         early = 'VERDICT_JSON: {"mode": "PR", "verdict": "BLOCK", "findings": [' + ENTRY + ", " + ENTRY + "]}"

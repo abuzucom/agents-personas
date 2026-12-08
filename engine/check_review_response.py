@@ -435,11 +435,14 @@ def _restatement_key(block: list[str]) -> tuple[str, ...]:
     They never change what the fields state. A block that lacks a required
     field returns an empty tuple, and block_field_problems reports it.
     """
-    statements = dict(_field_text(line) for line in block[1:])
-    statements.pop("", None)
+    statements: dict[str, list[str]] = {}
+    for line in block[1:]:
+        field, text = _field_text(line)
+        if field:
+            statements.setdefault(field, []).append(text)
     if any(field not in statements for field in REQUIRED_BLOCK_FIELDS):
         return ()
-    return tuple(" ".join(statements[field].casefold().split()) for field in REQUIRED_BLOCK_FIELDS)
+    return tuple(" ".join(" ".join(statements[field]).casefold().split()) for field in REQUIRED_BLOCK_FIELDS)
 
 
 def restated_block_lines(lines: list[str], rules: dict[str, Any] | None) -> list[int]:
@@ -464,40 +467,64 @@ def restated_block_lines(lines: list[str], rules: dict[str, Any] | None) -> list
 def _block_key(block: list[str]) -> tuple[str, ...]:
     """Return the comparison key of one finding block.
 
-    Indent, trailing spaces, and blank lines differ between copies that a
-    looping model prints. They never change what a finding states.
+    Indent, inner and trailing spaces, and blank lines differ between copies
+    that a looping model prints. They never change what a finding states.
+    _restatement_key normalizes spacing the same way.
     """
-    return tuple(line.strip() for line in block if line.strip())
+    return tuple(" ".join(line.split()) for line in block if line.strip())
 
 
-def _unique_report(report: list[str], header: re.Pattern[str]) -> tuple[list[str], int]:
-    """Return the report lines with the first copy of each finding block only, and the dropped block count."""
+def _unique_report(report: list[str], rules: dict[str, Any] | None) -> tuple[list[str], int, int]:
+    """Return the report lines with the first copy of each finding block only.
+
+    The result also holds the dropped block count and the kept block count.
+    """
     kept: list[str] = []
     seen: set[tuple[str, ...]] = set()
     dropped = 0
-    index = 0
-    while index < len(report):
-        if not header.match(report[index]):
-            kept.append(report[index])
-            index += 1
-            continue
-        end = _block_end(report, index + 1, header)
-        key = _block_key(report[index:end])
+    position = 0
+    for index, block in _finding_blocks(report, rules):
+        kept.extend(report[position:index])
+        position = index + len(block)
+        key = _block_key(block)
         if key in seen:
             dropped += 1
-        else:
-            seen.add(key)
-            kept.extend(report[index:end])
-        index = end
-    return kept, dropped
+            continue
+        seen.add(key)
+        kept.extend(block)
+    kept.extend(report[position:])
+    return kept, dropped, len(seen)
 
 
-def _unique_json_line(line: str) -> tuple[str, int]:
-    """Return a VERDICT_JSON line with the first copy of each finding entry only, and the dropped entry count.
+def _unique_entries(findings: list[Any], budget: int | None) -> list[Any]:
+    """Return findings without later copies of an equal entry, dropping at most budget entries.
 
-    A line that is not a JSON object with a findings list stays unchanged. The
-    validator reports that problem. A line without a repeated entry also stays
-    unchanged, so the engine rewrites model text only to drop a repeat.
+    Two distinct finding blocks on one file and line can carry equal entries.
+    A budget stops the removal once the entries match the kept blocks, so
+    such a pair keeps both entries. None removes every later copy.
+    """
+    unique: list[Any] = []
+    seen: set[str] = set()
+    remaining = len(findings) if budget is None else budget
+    for finding in findings:
+        key = json.dumps(finding, sort_keys=True)
+        if key in seen and remaining > 0:
+            remaining -= 1
+            continue
+        seen.add(key)
+        unique.append(finding)
+    return unique
+
+
+def _unique_json_line(line: str, kept_blocks: int) -> tuple[str, int]:
+    """Return a VERDICT_JSON line without repeated finding entries, and the dropped entry count.
+
+    A reply with finding blocks loses repeated entries only until one entry
+    per kept block remains. A reply without blocks loses every repeated
+    entry. A line that is not a JSON object with a findings list stays
+    unchanged, and the validator reports that problem. A line without a
+    repeated entry also stays unchanged. A rewritten line holds the original
+    keys in their original order with standard JSON spacing.
     """
     try:
         payload = json.loads(line[len(VERDICT_JSON_PREFIX) :].lstrip())
@@ -505,14 +532,10 @@ def _unique_json_line(line: str) -> tuple[str, int]:
         return line, 0
     if not isinstance(payload, dict) or not isinstance(payload.get("findings"), list):
         return line, 0
-    unique: list[Any] = []
-    seen: set[str] = set()
-    for finding in payload["findings"]:
-        key = json.dumps(finding, sort_keys=True)
-        if key not in seen:
-            seen.add(key)
-            unique.append(finding)
-    dropped = len(payload["findings"]) - len(unique)
+    findings = payload["findings"]
+    budget = max(len(findings) - kept_blocks, 0) if kept_blocks else None
+    unique = _unique_entries(findings, budget)
+    dropped = len(findings) - len(unique)
     if not dropped:
         return line, 0
     return VERDICT_JSON_PREFIX + " " + json.dumps({**payload, "findings": unique}), dropped
@@ -537,15 +560,18 @@ def remove_repeated_findings_counted(response: str, rules: dict[str, Any] | None
     too. A dropped block is an exact copy of a kept block, so the kept report
     still states every finding the model wrote.
     """
+    if len(response.encode("utf-8")) > RESPONSE_LIMIT:
+        # validate_response measures the reply the model sent. Removal never
+        # shrinks an oversized reply below the limit.
+        return RepeatRemoval(response, 0, 0)
     lines = response.split("\n")
-    header = _finding_header_pattern(_severities(rules))
     report = _report_lines(lines)
     tail = lines[len(report) :]
+    kept, blocks_removed, kept_blocks = _unique_report(report, rules)
     entries_removed = 0
     json_indexes = [index for index, line in enumerate(tail) if line.startswith(VERDICT_JSON_PREFIX)]
     if json_indexes:
-        tail[json_indexes[-1]], entries_removed = _unique_json_line(tail[json_indexes[-1]])
-    kept, blocks_removed = _unique_report(report, header)
+        tail[json_indexes[-1]], entries_removed = _unique_json_line(tail[json_indexes[-1]], kept_blocks)
     return RepeatRemoval("\n".join(kept + tail), blocks_removed, entries_removed)
 
 
@@ -665,7 +691,9 @@ def validate_response(
     Every finding block must carry each REQUIRED_BLOCK_FIELDS label under
     the same rule. No finding block may refer to another block in place of
     its own statement under the same rule. No finding block may repeat the
-    fields of an earlier block under another title under the same rule.
+    fields of an earlier block under another title under the same rule. A
+    reply with finding blocks holds one VERDICT_JSON entry per block under
+    the same rule.
     """
     if len(response.encode("utf-8")) > RESPONSE_LIMIT:
         raise ResponseError("response exceeds the configured limit")

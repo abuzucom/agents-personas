@@ -68,7 +68,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Fail a reply with finding blocks when its VERDICT_JSON entries differ
   from the blocks in number. An extra entry posts an annotation for a
   finding that no block states. A missing entry leaves a stated finding
-  without its annotation. A reply without finding blocks passes.
+  without its annotation. A reply without finding blocks passes. Repeat
+  removal drops equal entries only until one entry per kept block
+  remains. Two findings on one file and line keep both entries. A copy
+  that differs only in inner spacing counts as a repeat. The chunk result
+  counts the repeats of every attempt. An oversized reply skips removal.
+  The size limit then reads the reply the model sent. A field
+  label that appears twice in one block joins its texts for the
+  restatement key. Add `tests/test_engine_repeat_counting.py`,
+  `tests/test_engine_back_reference_shapes.py`, and
+  `tests/test_engine_repeat_review_edges.py`.
 - Grade eval replies under the shared review rules. A live
   `engine/run_eval.py` run sends the prompt from `with_review_rules`. It
   drops repeated finding blocks before grading. A removed repeat, a back
