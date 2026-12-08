@@ -11,11 +11,13 @@ bundle in memory and fails on any byte difference without writing.
 """
 
 import argparse
+import dataclasses
 import json
 import pathlib
 import re
 import sys
 import tempfile
+import types
 
 MANIFEST_FILENAME = "bundles.json"
 OUTPUT_DIRECTORY = "bundles"
@@ -29,6 +31,7 @@ FLAG_OPTIONS = ("declare_scope", "require_every_tier")
 TEXT_OPTIONS = ("disclaimer",)
 FIRST_PRINTABLE = 0x20
 DELETE = 0x7F
+BUNDLE_FILE_MODE = 0o644
 
 
 class BundleError(Exception):
@@ -70,16 +73,22 @@ def _has_control_character(text: str) -> bool:
 def load_options(root: pathlib.Path) -> dict:
     """Return the persona header options, or an empty dict when the file is absent."""
     path = root / OPTIONS_FILENAME
-    # exists() rather than is_file(): a directory or other entry at this
-    # path must fail, not read as an absent file.
-    if not path.exists():
-        return {}
+    # One read with no prior existence check. Only a missing entry counts
+    # as absent. A directory or an unreadable file fails.
     try:
-        options = json.loads(path.read_text(encoding="utf-8"))
-    except OSError as error:
-        raise BundleError(f"{OPTIONS_FILENAME}: cannot read ({error}). Restore the file or remove it.")
+        raw = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {}
     except UnicodeDecodeError as error:
         raise BundleError(f"{OPTIONS_FILENAME}: not valid UTF-8 ({error.reason}). Correct the encoding.")
+    except OSError as error:
+        # Reading a directory raises IsADirectoryError on POSIX and
+        # PermissionError on Windows. is_dir() names the cause on both.
+        if path.is_dir():
+            raise BundleError(f"{OPTIONS_FILENAME}: is a directory. Replace it with a file or remove it.")
+        raise BundleError(f"{OPTIONS_FILENAME}: cannot read ({error}). Restore the file or remove it.")
+    try:
+        options = json.loads(raw)
     except json.JSONDecodeError as error:
         raise BundleError(f"{OPTIONS_FILENAME}: invalid JSON at line {error.lineno}. Correct the syntax.")
     check_options(options)
@@ -105,24 +114,50 @@ def _check_scope_tiers(scope: str, tiers: dict) -> None:
         )
 
 
+# Only load_build passes this token. render refuses a Build without it, so
+# header options cannot come from anywhere but bundle_options.json.
+_LOADER_TOKEN = object()
+
+
+@dataclasses.dataclass(frozen=True)
+class Build:
+    """The checked manifest and read-only options of one persona directory."""
+
+    root: pathlib.Path
+    manifest: dict
+    options: types.MappingProxyType
+    _token: object = dataclasses.field(default=None, repr=False, compare=False)
+
+
 def load_manifest(root: pathlib.Path) -> dict:
     """Return the parsed manifest, or raise with a recovery action."""
-    manifest, _options = _load_build(root)
-    return manifest
+    return load_build(root).manifest
 
 
-def _load_build(root: pathlib.Path) -> tuple[dict, dict]:
+def load_build(root: pathlib.Path) -> Build:
     """Return the checked manifest and options of one persona.
 
-    The manifest loads first, so a broken manifest reports before a broken
-    options file. Each file is parsed once.
+    The manifest loads first. A broken manifest then reports before a
+    broken options file. Each file is parsed once. The options mapping is
+    read-only.
     """
     manifest = _load_manifest_file(root)
     options = load_options(root)
     if options.get("require_every_tier"):
         for scope, tiers in manifest.items():
             _check_scope_tiers(scope, tiers)
-    return manifest, options
+    return Build(root.resolve(), manifest, types.MappingProxyType(options), _LOADER_TOKEN)
+
+
+def _checked_build(root: pathlib.Path, build: Build | None) -> Build:
+    """Return the persona Build for render, loading it when absent."""
+    if build is None:
+        return load_build(root)
+    if not isinstance(build, Build) or build._token is not _LOADER_TOKEN:
+        raise BundleError("render: build must come from load_build. Pass the result of load_build(root).")
+    if build.root != root:
+        raise BundleError("render: build belongs to another persona directory. Pass the result of load_build(root).")
+    return build
 
 
 def _load_manifest_file(root: pathlib.Path) -> dict:
@@ -238,7 +273,7 @@ def output_path(root: pathlib.Path, scope: str, tier: str) -> pathlib.Path:
     return candidate
 
 
-def _option_lines(scope: str, options: dict) -> str:
+def _option_lines(scope: str, options: types.MappingProxyType) -> str:
     """Return the optional header paragraphs between the title and the builder line."""
     paragraphs = []
     if options.get("declare_scope"):
@@ -248,7 +283,7 @@ def _option_lines(scope: str, options: dict) -> str:
     return "".join(paragraphs)
 
 
-def _header(persona: str, scope: str, tier: str, names: list[str], options: dict | None = None) -> str:
+def _header(persona: str, scope: str, tier: str, names: list[str], options: types.MappingProxyType) -> str:
     """Return the bundle header stating persona, scope, tier, and source order."""
     listing = "\n".join(f"- `{name}`" for name in names)
     pointer = (
@@ -258,7 +293,7 @@ def _header(persona: str, scope: str, tier: str, names: list[str], options: dict
     )
     return (
         f"# {persona.capitalize()} audit bundle: {scope} ({tier} tier)\n\n"
-        f"{_option_lines(scope, options or {})}"
+        f"{_option_lines(scope, options)}"
         f"Generated by `{BUILDER_NAME}`. Do not edit. Edit the sources\n"
         "and rebuild.\n\n"
         f"{pointer}\n\n"
@@ -286,12 +321,12 @@ def render(
     manifest: dict,
     cache: dict | None = None,
     *,
-    options: dict | None = None,
+    build: Build | None = None,
 ) -> str:
     """Return the rendered bundle text for one scope and tier.
 
-    options defaults to one read of the persona's bundle_options.json. The
-    tier rule and the header use that same mapping.
+    build defaults to one load_build(root). The tier rule and the header
+    read its options. A caller cannot pass options of its own.
     """
     # A caller can pass a manifest that skipped load_manifest. The same
     # shape rules hold on this path.
@@ -302,10 +337,7 @@ def render(
         raise BundleError(f"scope '{scope}' does not declare the '{tier}' tier. Add it to {MANIFEST_FILENAME}.")
     cache = {} if cache is None else cache
     root = root.resolve()
-    if options is None:
-        options = load_options(root)
-    else:
-        check_options(options)
+    options = _checked_build(root, build).options
     # The rule covers the rendered scope. Another scope fails when it
     # renders, or in load_manifest.
     if options.get("require_every_tier"):
@@ -318,24 +350,85 @@ def render(
     return SEPARATOR.join(parts) + "\n"
 
 
-def _write_atomically(destination: pathlib.Path, text: str) -> None:
-    """Write through a temporary file in the destination directory."""
+def _stage(destination: pathlib.Path, data: bytes) -> pathlib.Path:
+    """Write data to a temporary file beside destination and return its path."""
     destination.parent.mkdir(parents=True, exist_ok=True)
     temp_path: pathlib.Path | None = None
     try:
-        with tempfile.NamedTemporaryFile(
-            "w", encoding="utf-8", newline="\n", dir=destination.parent, delete=False, suffix=".tmp"
-        ) as handle:
+        with tempfile.NamedTemporaryFile("wb", dir=destination.parent, delete=False, suffix=".tmp") as handle:
             temp_path = pathlib.Path(handle.name)
-            handle.write(text)
+            handle.write(data)
         # NamedTemporaryFile creates mode 600. A committed artifact needs the
         # ordinary file mode.
-        temp_path.chmod(0o644)
-        temp_path.replace(destination)
+        temp_path.chmod(BUNDLE_FILE_MODE)
     except OSError:
         if temp_path is not None:
             temp_path.unlink(missing_ok=True)
         raise
+    return temp_path
+
+
+def _write_atomically(destination: pathlib.Path, data: bytes) -> None:
+    """Write through a temporary file in the destination directory."""
+    temp_path = _stage(destination, data)
+    try:
+        temp_path.replace(destination)
+    except OSError:
+        temp_path.unlink(missing_ok=True)
+        raise
+
+
+def _write_error(root: pathlib.Path, destination: pathlib.Path, error: OSError) -> BundleError:
+    """Return the recovery message for one bundle that could not be written."""
+    name = destination.relative_to(root).as_posix()
+    reason = error.strerror or str(error)
+    return BundleError(f"{name}: cannot write ({reason}). Free the path and rebuild.")
+
+
+def _discard(staged: list[tuple[pathlib.Path, pathlib.Path]]) -> None:
+    """Remove every staged temporary file that has not moved into place."""
+    for temp_path, _destination in staged:
+        temp_path.unlink(missing_ok=True)
+
+
+def _restore(replaced: list[tuple[pathlib.Path, bytes | None]]) -> None:
+    """Put back the bytes each replaced bundle held before the build."""
+    for destination, previous in reversed(replaced):
+        if previous is None:
+            destination.unlink(missing_ok=True)
+        else:
+            _write_atomically(destination, previous)
+
+
+def _stage_all(root: pathlib.Path, rendered: list[tuple[pathlib.Path, str]]) -> list[tuple[pathlib.Path, pathlib.Path]]:
+    """Stage every bundle beside its destination, or remove the staged files and raise."""
+    staged: list[tuple[pathlib.Path, pathlib.Path]] = []
+    for destination, text in rendered:
+        try:
+            staged.append((_stage(destination, text.encode("utf-8")), destination))
+        except OSError as error:
+            _discard(staged)
+            raise _write_error(root, destination, error) from error
+    return staged
+
+
+def _write_all(root: pathlib.Path, rendered: list[tuple[pathlib.Path, str]]) -> None:
+    """Replace every bundle, or restore the bundles already replaced and raise.
+
+    Every bundle stages first. A failed replace then restores the earlier
+    bundles. The tree never keeps a mix of old and new bundles.
+    """
+    staged = _stage_all(root, rendered)
+    replaced: list[tuple[pathlib.Path, bytes | None]] = []
+    for temp_path, destination in staged:
+        try:
+            previous = destination.read_bytes() if destination.is_file() else None
+            temp_path.replace(destination)
+        except OSError as error:
+            _discard(staged)
+            _restore(replaced)
+            raise _write_error(root, destination, error) from error
+        replaced.append((destination, previous))
 
 
 def planned_outputs(root: pathlib.Path, manifest: dict) -> list[tuple[str, str, pathlib.Path]]:
@@ -368,16 +461,15 @@ def _process(root: pathlib.Path, check: bool) -> tuple[list[str], int]:
     the same validated values.
     """
     cache: dict = {}
-    manifest, options = _load_build(root)
+    build = load_build(root)
     # Every bundle renders before any write. A failed render then leaves
     # the committed bundles untouched.
     rendered = [
-        (destination, render(root, scope, tier, manifest, cache, options=options))
-        for scope, tier, destination in planned_outputs(root, manifest)
+        (destination, render(root, scope, tier, build.manifest, cache, build=build))
+        for scope, tier, destination in planned_outputs(root, build.manifest)
     ]
     if not check:
-        for destination, text in rendered:
-            _write_atomically(destination, text)
+        _write_all(root, rendered)
         return [], len(rendered)
     stale: list[str] = []
     for destination, text in rendered:
@@ -398,6 +490,11 @@ def main(argv: list[str] | None = None) -> int:
         stale, written = _process(root, arguments.check)
     except BundleError as error:
         print(f"error: {error}", file=sys.stderr)
+        return 1
+    except OSError as error:
+        # A failed restore after a failed write lands here. The message
+        # names the path the operating system reports.
+        print(f"error: {error}. Check the persona directory and rebuild.", file=sys.stderr)
         return 1
     if not arguments.check:
         print(f"wrote {written} bundles")

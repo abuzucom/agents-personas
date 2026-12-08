@@ -15,7 +15,7 @@ repository.
 | `bundles.json` | `bundles.json` | none |
 | `bundles/*.md` | `bundles/*.md` | rebuilt from the edited `AUDIT.md`. Each header names `engine/build_bundle.py` as its builder. |
 | removed | `scripts/build_bundle.py` | The shared `engine/build_bundle.py` replaces the persona copy. The output containment check lives in the shared builder. |
-| `bundle_options.json` | no source file | New. It keeps the `DECLARED_SCOPE` line, the disclaimer, and the two-tier rule of the source builder. |
+| `bundle_options.json` | added here | New. It keeps the `DECLARED_SCOPE` line, the disclaimer, and the two-tier rule of the source builder. |
 | `scripts/check_regime_refs.py` | `scripts/check_regime_refs.py` | ruff format, two dict annotations, a named sort key for mypy |
 | `eval/cases/privacy/<case>/` | `eval/cases/<case>/` with mode `PR` | none |
 | `eval/cases/file/<case>/` | `eval/cases/<case>/` with mode `File` | none |

@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.9.2] (2026-12-08)
+## [1.9.3] (2026-12-08)
 
 ### Fixed
 - `render` in `engine/build_bundle.py` also enforces
@@ -24,22 +24,31 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `tests/test_engine_build_bundle_tier_rule.py`.
 - `load_manifest` takes only the persona root and always reads
   `bundle_options.json`. A caller cannot pass options that skip the file
-  or its checks. `render` takes `options` by keyword only. One build reads
-  `bundles.json` first and parses `bundle_options.json` once. A broken
-  manifest reports before a broken options file.
+  or its checks. One build reads `bundles.json` first and parses
+  `bundle_options.json` once. A broken manifest reports before a broken
+  options file.
+- `load_build` returns a `Build` with the checked manifest and read-only
+  options. `render` takes an optional `build` keyword and no options
+  argument. It refuses a `Build` that `load_build` did not create or that
+  belongs to another persona directory. Header options and the tier rule
+  come only from `bundle_options.json`.
 - A build renders every bundle before it writes any. A failed render
-  leaves every committed bundle untouched.
+  leaves every committed bundle untouched. Every bundle then stages
+  beside its destination before any replace. A failed write restores the
+  bundles already replaced and fails with a recovery action. `main`
+  reports any other `OSError` with exit code 1.
 - `render` applies the `load_manifest` shape checks to the manifest it
   receives. It refuses an unknown tier and a source entry that is not a
   list.
 - A scope name with a control character fails with a recovery action. A
   `disclaimer` with a control character or leading or trailing whitespace
   fails. An options path that is a directory or holds invalid UTF-8 fails
-  with a recovery action. Add
+  with a recovery action. `load_options` reads the file once with no
+  prior existence check. Add
   `tests/test_engine_build_bundle_option_source.py`.
-- `render` validates options that a caller passes with the same checks
-  `load_options` applies to `bundle_options.json`. The `disclaimer` option
-  refuses a value of only whitespace. Add
+- `render` validates `bundle_options.json` with the same checks as
+  `load_manifest`. The `disclaimer` option refuses a value of only
+  whitespace. Add
   `tests/test_engine_build_bundle_option_checks.py`. It also drives the
   tier refusal through `main`.
 - Assert full header text and full error messages in
@@ -55,6 +64,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Give `bundle_options.json` its own row in
   `reviewers/havel/PROVENANCE.md`. Record the removed persona builder in
   both PROVENANCE files.
+- `reviewers/havel/docs/regimes/scope-profiles.md` states that every
+  havel bundle includes the file. The 16 havel bundles carry the new
+  sentence.
 
 ## [1.9.0] (2026-12-07)
 

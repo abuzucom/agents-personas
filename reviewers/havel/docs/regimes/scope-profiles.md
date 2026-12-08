@@ -1,7 +1,8 @@
 # Scope profiles
 
 A declared scope names profiles, slugs, or both. This table is the
-authoritative expansion. `scripts/check_regime_refs.py` reads it.
+authoritative expansion. `scripts/check_regime_refs.py` parses it. Every
+havel bundle includes this file as a source.
 
 Not legal advice. Profile membership reflects an engineering grouping rather
 than a legal determination.

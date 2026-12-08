@@ -56,10 +56,10 @@ class RenderTierRuleTest(unittest.TestCase):
             root = _make_persona(Path(temp), REQUIRE_TIERS)
             self.assert_tier_refused(root)
 
-    def test_render_refuses_explicit_option(self):
+    def test_render_refuses_build_option(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = _make_persona(Path(temp))
-            self.assert_tier_refused(root, options=REQUIRE_TIERS)
+            root = _make_persona(Path(temp), REQUIRE_TIERS)
+            self.assert_tier_refused(root, build=builder.load_build(root))
 
     def test_render_accepts_one_tier(self):
         with tempfile.TemporaryDirectory() as temp:
