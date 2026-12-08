@@ -14,37 +14,40 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.9.3] (2026-12-08)
+## [1.9.4] (2026-12-08)
 
 ### Fixed
-- `render` in `engine/build_bundle.py` also enforces
-  `require_every_tier` for the rendered scope. A caller that skips
-  `load_manifest` cannot render a bundle that breaks the rule. A scope
-  that omits a tier no longer blocks the render of another scope. Add
-  `tests/test_engine_build_bundle_tier_rule.py`.
+- `render` in `engine/build_bundle.py` refuses a manifest that differs
+  from the persona `bundles.json`. `load_build` applies
+  `require_every_tier` to every scope of that manifest. A caller cannot
+  render a bundle that breaks the rule or that the persona does not
+  declare. Add `tests/test_engine_build_bundle_tier_rule.py`.
 - `load_manifest` takes only the persona root and always reads
   `bundle_options.json`. A caller cannot pass options that skip the file
-  or its checks. One build reads `bundles.json` first and parses
+  or its checks. The build command reads `bundles.json` first and parses
   `bundle_options.json` once. A broken manifest reports before a broken
-  options file.
+  options file. A direct `render` call without `build` reads both files
+  once per call.
 - `load_build` returns a `Build` with the checked manifest and read-only
   options. `render` takes an optional `build` keyword and no options
   argument. It refuses a `Build` that `load_build` did not create or that
-  belongs to another persona directory. Header options and the tier rule
-  come only from `bundle_options.json`.
+  belongs to another persona directory. Header options come only from
+  `bundle_options.json`.
 - A build renders every bundle before it writes any. A failed render
   leaves every committed bundle untouched. Every bundle then stages
   beside its destination before any replace. A failed write restores the
-  bundles already replaced and fails with a recovery action. `main`
-  reports any other `OSError` with exit code 1.
+  bytes and file mode of each bundle already replaced. The error names
+  the failed bundle and every bundle the restore left changed, with a
+  recovery action for each. `main` reports any other `OSError` with exit
+  code 1.
 - `render` applies the `load_manifest` shape checks to the manifest it
   receives. It refuses an unknown tier and a source entry that is not a
   list.
 - A scope name with a control character fails with a recovery action. A
   `disclaimer` with a control character or leading or trailing whitespace
-  fails. An options path that is a directory or holds invalid UTF-8 fails
-  with a recovery action. `load_options` reads the file once with no
-  prior existence check. Add
+  fails. An options path that is a directory, a broken symlink, or holds
+  invalid UTF-8 fails with a recovery action. `load_options` reads the
+  file once with no prior existence check. Add
   `tests/test_engine_build_bundle_option_source.py`.
 - `render` validates `bundle_options.json` with the same checks as
   `load_manifest`. The `disclaimer` option refuses a value of only

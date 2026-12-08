@@ -15,6 +15,7 @@ import dataclasses
 import json
 import pathlib
 import re
+import stat
 import sys
 import tempfile
 import types
@@ -74,10 +75,13 @@ def load_options(root: pathlib.Path) -> dict:
     """Return the persona header options, or an empty dict when the file is absent."""
     path = root / OPTIONS_FILENAME
     # One read with no prior existence check. Only a missing entry counts
-    # as absent. A directory or an unreadable file fails.
+    # as absent. A directory, an unreadable file, or a link to a missing
+    # target fails.
     try:
         raw = path.read_text(encoding="utf-8")
     except FileNotFoundError:
+        if path.is_symlink():
+            raise BundleError(f"{OPTIONS_FILENAME}: is a broken symlink. Restore the target or remove the link.")
         return {}
     except UnicodeDecodeError as error:
         raise BundleError(f"{OPTIONS_FILENAME}: not valid UTF-8 ({error.reason}). Correct the encoding.")
@@ -325,23 +329,26 @@ def render(
 ) -> str:
     """Return the rendered bundle text for one scope and tier.
 
-    build defaults to one load_build(root). The tier rule and the header
-    read its options. A caller cannot pass options of its own.
+    build defaults to load_build(root). A call without build therefore
+    reads bundles.json and bundle_options.json once per call. The build
+    command passes one Build to every call and reads each file once. The
+    header reads the Build options. A caller cannot pass options of its
+    own. manifest must equal the persona bundles.json, so load_build has
+    already applied require_every_tier to every scope.
     """
-    # A caller can pass a manifest that skipped load_manifest. The same
-    # shape rules hold on this path.
+    # The shape check runs first, so a malformed argument fails with the
+    # message load_manifest gives for the same defect.
     _check_manifest_shape(manifest)
+    root = root.resolve()
+    checked = _checked_build(root, build)
+    if manifest != checked.manifest:
+        raise BundleError("render: manifest differs from bundles.json. Pass the result of load_manifest(root).")
     if scope not in manifest:
         raise BundleError(f"scope '{scope}' is absent from {MANIFEST_FILENAME}. Add it or correct the name.")
     if tier not in manifest[scope]:
         raise BundleError(f"scope '{scope}' does not declare the '{tier}' tier. Add it to {MANIFEST_FILENAME}.")
     cache = {} if cache is None else cache
-    root = root.resolve()
-    options = _checked_build(root, build).options
-    # The rule covers the rendered scope. Another scope fails when it
-    # renders, or in load_manifest.
-    if options.get("require_every_tier"):
-        _check_scope_tiers(scope, manifest[scope])
+    options = checked.options
     sources = resolve_sources(root, manifest[scope][tier])
     # as_posix keeps the header identical on every platform.
     names = [path.relative_to(root).as_posix() for path in sources]
@@ -350,17 +357,17 @@ def render(
     return SEPARATOR.join(parts) + "\n"
 
 
-def _stage(destination: pathlib.Path, data: bytes) -> pathlib.Path:
-    """Write data to a temporary file beside destination and return its path."""
+def _stage(destination: pathlib.Path, data: bytes, mode: int = BUNDLE_FILE_MODE) -> pathlib.Path:
+    """Write data with mode to a temporary file beside destination and return its path."""
     destination.parent.mkdir(parents=True, exist_ok=True)
     temp_path: pathlib.Path | None = None
     try:
         with tempfile.NamedTemporaryFile("wb", dir=destination.parent, delete=False, suffix=".tmp") as handle:
             temp_path = pathlib.Path(handle.name)
             handle.write(data)
-        # NamedTemporaryFile creates mode 600. A committed artifact needs the
-        # ordinary file mode.
-        temp_path.chmod(BUNDLE_FILE_MODE)
+        # NamedTemporaryFile creates mode 600. A new bundle needs the ordinary
+        # file mode. A restored bundle needs the mode it held before.
+        temp_path.chmod(mode)
     except OSError:
         if temp_path is not None:
             temp_path.unlink(missing_ok=True)
@@ -368,9 +375,9 @@ def _stage(destination: pathlib.Path, data: bytes) -> pathlib.Path:
     return temp_path
 
 
-def _write_atomically(destination: pathlib.Path, data: bytes) -> None:
+def _write_atomically(destination: pathlib.Path, data: bytes, mode: int = BUNDLE_FILE_MODE) -> None:
     """Write through a temporary file in the destination directory."""
-    temp_path = _stage(destination, data)
+    temp_path = _stage(destination, data, mode)
     try:
         temp_path.replace(destination)
     except OSError:
@@ -391,13 +398,33 @@ def _discard(staged: list[tuple[pathlib.Path, pathlib.Path]]) -> None:
         temp_path.unlink(missing_ok=True)
 
 
-def _restore(replaced: list[tuple[pathlib.Path, bytes | None]]) -> None:
-    """Put back the bytes each replaced bundle held before the build."""
+def _snapshot(destination: pathlib.Path) -> tuple[bytes, int] | None:
+    """Return the bytes and permission bits of an existing bundle, or None."""
+    if not destination.is_file():
+        return None
+    return destination.read_bytes(), stat.S_IMODE(destination.stat().st_mode)
+
+
+def _restore(root: pathlib.Path, replaced: list[tuple[pathlib.Path, tuple[bytes, int] | None]]) -> list[str]:
+    """Put back each replaced bundle. Return one message per bundle left changed.
+
+    Every bundle gets an attempt. One failed restore does not stop the
+    rest.
+    """
+    failures: list[str] = []
     for destination, previous in reversed(replaced):
-        if previous is None:
-            destination.unlink(missing_ok=True)
-        else:
-            _write_atomically(destination, previous)
+        try:
+            if previous is None:
+                destination.unlink(missing_ok=True)
+            else:
+                _write_atomically(destination, *previous)
+        except OSError as error:
+            name = destination.relative_to(root).as_posix()
+            reason = error.strerror or str(error)
+            failures.append(
+                f"{name}: cannot restore the previous bundle ({reason}). Restore it from version control and rebuild."
+            )
+    return failures
 
 
 def _stage_all(root: pathlib.Path, rendered: list[tuple[pathlib.Path, str]]) -> list[tuple[pathlib.Path, pathlib.Path]]:
@@ -415,19 +442,21 @@ def _stage_all(root: pathlib.Path, rendered: list[tuple[pathlib.Path, str]]) -> 
 def _write_all(root: pathlib.Path, rendered: list[tuple[pathlib.Path, str]]) -> None:
     """Replace every bundle, or restore the bundles already replaced and raise.
 
-    Every bundle stages first. A failed replace then restores the earlier
-    bundles. The tree never keeps a mix of old and new bundles.
+    Every bundle stages first. A failed replace then restores the bytes and
+    mode of the earlier bundles. os.replace either completes or leaves the
+    failed destination as it was. A failed restore names each bundle it
+    left changed in the error.
     """
     staged = _stage_all(root, rendered)
-    replaced: list[tuple[pathlib.Path, bytes | None]] = []
+    replaced: list[tuple[pathlib.Path, tuple[bytes, int] | None]] = []
     for temp_path, destination in staged:
         try:
-            previous = destination.read_bytes() if destination.is_file() else None
+            previous = _snapshot(destination)
             temp_path.replace(destination)
         except OSError as error:
             _discard(staged)
-            _restore(replaced)
-            raise _write_error(root, destination, error) from error
+            messages = [str(_write_error(root, destination, error)), *_restore(root, replaced)]
+            raise BundleError(" ".join(messages)) from error
         replaced.append((destination, previous))
 
 

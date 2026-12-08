@@ -1,9 +1,9 @@
 """Test that engine/build_bundle.py enforces require_every_tier on every render path.
 
-load_manifest checks the rule on the build path. render also checks it for
-the rendered scope, so a caller that builds a manifest without load_manifest
-cannot write a bundle that breaks the rule. load_manifest always reads
-bundle_options.json. A caller cannot pass options that skip the file.
+load_build checks the rule over the persona bundles.json. render loads that
+Build and refuses any other manifest. A caller cannot render a bundle that
+breaks the rule. load_manifest always reads bundle_options.json. A caller
+cannot pass options that skip the file.
 """
 
 import importlib.util
@@ -33,37 +33,35 @@ def _load_builder():
 builder = _load_builder()
 
 
-def _make_persona(parent: Path, options: object = None) -> Path:
+def _make_persona(parent: Path, options: object = None, manifest: dict = BOTH_TIERS) -> Path:
     root = parent / "havel"
     root.mkdir()
     (root / "AUDIT.md").write_text("# Hub\n", encoding="utf-8")
-    (root / "bundles.json").write_text(json.dumps(BOTH_TIERS), encoding="utf-8")
+    (root / "bundles.json").write_text(json.dumps(manifest), encoding="utf-8")
     if options is not None:
         (root / "bundle_options.json").write_text(json.dumps(options), encoding="utf-8")
     return root
 
 
 class RenderTierRuleTest(unittest.TestCase):
-    """render refuses a manifest that breaks require_every_tier."""
+    """render and load_build refuse a persona manifest that breaks require_every_tier."""
 
-    def assert_tier_refused(self, root: Path, **keywords) -> None:
-        with self.assertRaises(builder.BundleError) as caught:
-            builder.render(root, "eu", "standard", ONE_TIER, **keywords)
+    def assert_tier_refused(self, action) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = _make_persona(Path(temp), REQUIRE_TIERS, ONE_TIER)
+            with self.assertRaises(builder.BundleError) as caught:
+                action(root)
         self.assertEqual(str(caught.exception), TIER_ERROR)
 
     def test_render_refuses_file_option(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = _make_persona(Path(temp), REQUIRE_TIERS)
-            self.assert_tier_refused(root)
+        self.assert_tier_refused(lambda root: builder.render(root, "eu", "standard", ONE_TIER))
 
-    def test_render_refuses_build_option(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = _make_persona(Path(temp), REQUIRE_TIERS)
-            self.assert_tier_refused(root, build=builder.load_build(root))
+    def test_load_build_refuses_file_option(self):
+        self.assert_tier_refused(builder.load_build)
 
     def test_render_accepts_one_tier(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = _make_persona(Path(temp))
+            root = _make_persona(Path(temp), manifest=ONE_TIER)
             text = builder.render(root, "eu", "standard", ONE_TIER)
         expected = (
             "# Havel audit bundle: eu (standard tier)\n\n"
