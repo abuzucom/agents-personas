@@ -34,7 +34,8 @@ def _load_builder():
 
 
 builder = _load_builder()
-DISCLAIMER = json.loads(OPTIONS_PATH.read_text(encoding="utf-8"))["disclaimer"]
+# A literal keeps the expected text independent of the file the builder reads.
+DISCLAIMER = "NOT LEGAL ADVICE: engineering findings from a static review. Confirm with counsel."
 
 BOUNDARY = "docs/scope-boundary.md"
 
@@ -168,6 +169,16 @@ class RenderTest(unittest.TestCase):
     def test_header_carries_the_disclaimer(self):
         text = builder.render(self.root, "eu", "standard", self.manifest)
         self.assertIn(DISCLAIMER, text)
+
+    def test_options_file_holds_the_disclaimer(self):
+        options = json.loads(OPTIONS_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(options["disclaimer"], DISCLAIMER)
+
+    def test_header_follows_options_disclaimer(self):
+        (self.root / "bundle_options.json").write_text(json.dumps({"disclaimer": "Sentinel."}), encoding="utf-8")
+        text = builder.render(self.root, "eu", "standard", self.manifest)
+        self.assertIn("\n\nSentinel.\n\n", text)
+        self.assertNotIn(DISCLAIMER, text)
 
     def test_boundary_document_is_included(self):
         text = builder.render(self.root, "eu", "standard", self.manifest)

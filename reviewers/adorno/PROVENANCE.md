@@ -11,7 +11,7 @@ repository.
 | `docs/checks/` | `docs/checks/` | none |
 | `bundles.json` | `bundles.json` | none |
 | `bundles/ui-full.md` | `bundles/ui-full.md` | the header names `engine/build_bundle.py` as its builder |
-| `engine/build_bundle.py` | `scripts/build_bundle.py` | the shared engine builder replaces the persona copy |
+| removed | `scripts/build_bundle.py` | the shared `engine/build_bundle.py` replaces the persona copy. The output containment check lives in the shared builder. |
 | `eval/cases/ui/<case>/` | `eval/cases/<case>/` with mode `PR` | none |
 | `eval/cases/file/<case>/` | `eval/cases/<case>/` with mode `File` | none |
 | `eval/cases/piece/<case>/` | `eval/cases/<case>/` with mode `Piece` | none |

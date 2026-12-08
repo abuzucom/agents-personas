@@ -33,7 +33,8 @@ def _load_builder():
 
 builder = _load_builder()
 MANIFEST = builder.load_manifest(REPO_ROOT)
-DISCLAIMER = json.loads(OPTIONS_PATH.read_text(encoding="utf-8"))["disclaimer"]
+# A literal keeps the expected text independent of the file the builder reads.
+DISCLAIMER = "NOT LEGAL ADVICE: engineering findings from a static review. Confirm with counsel."
 
 
 def bundle_path(scope: str, tier: str) -> Path:
@@ -112,6 +113,10 @@ class HeaderTest(unittest.TestCase):
                 with self.subTest(scope=scope, tier=tier):
                     text = bundle_path(scope, tier).read_text(encoding="utf-8")
                     self.assertIn(DISCLAIMER, text)
+
+    def test_options_file_holds_the_disclaimer(self):
+        options = json.loads(OPTIONS_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(options["disclaimer"], DISCLAIMER)
 
 
 class BoundaryDocumentTest(unittest.TestCase):

@@ -14,14 +14,38 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.1] (2026-12-08)
+
+### Fixed
+- `render` in `engine/build_bundle.py` also enforces
+  `require_every_tier`. A caller that skips `load_manifest` cannot render
+  a bundle that breaks the rule. `load_manifest` takes optional loaded
+  options. One build parses `bundle_options.json` once. Add
+  `tests/test_engine_build_bundle_tier_rule.py`.
+- `render` validates options that a caller passes with the same checks
+  `load_options` applies to `bundle_options.json`. The `disclaimer` option
+  refuses a value of only whitespace. Add
+  `tests/test_engine_build_bundle_option_checks.py`. It also drives the
+  tier refusal through `main`.
+- Assert full header text and full error messages in
+  `tests/test_engine_build_bundle_options.py`. Pin the literal havel
+  disclaimer in `tests/test_havel_build_bundle.py` and
+  `tests/test_havel_bundles.py`. Each file asserts that
+  `reviewers/havel/bundle_options.json` holds that literal.
+  `tests/test_havel_build_bundle.py` also renders a sentinel disclaimer
+  from a temporary options file.
+- Give `bundle_options.json` its own row in
+  `reviewers/havel/PROVENANCE.md`. Record the removed persona builder in
+  both PROVENANCE files.
+
 ## [1.9.0] (2026-12-07)
 
 ### Added
 - Add optional `bundle_options.json` support to `engine/build_bundle.py`.
-  A persona sets `declare_scope`, `disclaimer`, and `require_every_tier`.
-  The first two add a `DECLARED_SCOPE` line and a disclaimer line to each
-  bundle header. The third refuses a scope that omits a tier. A malformed
-  file fails with a recovery action. Add
+  A persona sets `declare_scope`, `disclaimer`, and `require_every_tier`
+  in `bundle_options.json`. The first two add a `DECLARED_SCOPE` line and
+  a disclaimer line to each bundle header. The third refuses a scope that
+  omits a tier. A malformed file fails with a recovery action. Add
   `tests/test_engine_build_bundle_options.py`.
 
 ### Changed

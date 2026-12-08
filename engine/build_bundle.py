@@ -39,8 +39,9 @@ def _check_option(name: str, value: object) -> None:
             raise BundleError(f"{OPTIONS_FILENAME}: '{name}' must be true or false.")
         return
     if name in TEXT_OPTIONS:
-        # A line break inside the value would change the header layout.
-        if not isinstance(value, str) or not value or "\n" in value:
+        # A line break inside the value would change the header layout. A
+        # value of only whitespace would render as a blank paragraph.
+        if not isinstance(value, str) or not value.strip() or "\n" in value:
             raise BundleError(f"{OPTIONS_FILENAME}: '{name}' must be a non-empty string on one line.")
         return
     known = ", ".join(FLAG_OPTIONS + TEXT_OPTIONS)
@@ -58,11 +59,16 @@ def load_options(root: pathlib.Path) -> dict:
         raise BundleError(f"{OPTIONS_FILENAME}: cannot read ({error}). Restore the file or remove it.")
     except json.JSONDecodeError as error:
         raise BundleError(f"{OPTIONS_FILENAME}: invalid JSON at line {error.lineno}. Correct the syntax.")
+    check_options(options)
+    return options
+
+
+def check_options(options: object) -> None:
+    """Raise unless options is a mapping of known option names to valid values."""
     if not isinstance(options, dict):
         raise BundleError(f"{OPTIONS_FILENAME}: expected an object mapping option names to values.")
     for name, value in options.items():
         _check_option(name, value)
-    return options
 
 
 def _check_every_tier(manifest: dict) -> None:
@@ -76,10 +82,15 @@ def _check_every_tier(manifest: dict) -> None:
             )
 
 
-def load_manifest(root: pathlib.Path) -> dict:
-    """Return the parsed manifest, or raise with a recovery action."""
+def load_manifest(root: pathlib.Path, options: dict | None = None) -> dict:
+    """Return the parsed manifest, or raise with a recovery action.
+
+    options defaults to the persona's bundle_options.json. A build passes
+    the options it already loaded, so one run parses the file once.
+    """
     manifest = _load_manifest_file(root)
-    if load_options(root).get("require_every_tier"):
+    options = load_options(root) if options is None else options
+    if options.get("require_every_tier"):
         _check_every_tier(manifest)
     return manifest
 
@@ -245,7 +256,15 @@ def render(
         raise BundleError(f"scope '{scope}' does not declare the '{tier}' tier. Add it to {MANIFEST_FILENAME}.")
     cache = {} if cache is None else cache
     root = root.resolve()
-    options = load_options(root) if options is None else options
+    if options is None:
+        options = load_options(root)
+    else:
+        # Options from a caller skip load_options. The same checks apply.
+        check_options(options)
+    # A caller can pass a manifest that skipped load_manifest. The tier
+    # rule holds on that path too.
+    if options.get("require_every_tier"):
+        _check_every_tier(manifest)
     sources = resolve_sources(root, manifest[scope][tier])
     # as_posix keeps the header identical on every platform.
     names = [path.relative_to(root).as_posix() for path in sources]
@@ -297,10 +316,15 @@ def planned_outputs(root: pathlib.Path, manifest: dict) -> list[tuple[str, str, 
     return planned
 
 
-def _process(root: pathlib.Path, manifest: dict, check: bool) -> tuple[list[str], int]:
-    """Render every bundle. Return the stale bundle names and the write count."""
+def _process(root: pathlib.Path, check: bool) -> tuple[list[str], int]:
+    """Render every bundle. Return the stale bundle names and the write count.
+
+    The options load once. The manifest check and every header then read
+    the same validated values.
+    """
     cache: dict = {}
     options = load_options(root)
+    manifest = load_manifest(root, options)
     stale: list[str] = []
     written = 0
     for scope, tier, destination in planned_outputs(root, manifest):
@@ -323,7 +347,7 @@ def main(argv: list[str] | None = None) -> int:
     arguments = parser.parse_args(argv)
     root = pathlib.Path(arguments.root).resolve()
     try:
-        stale, written = _process(root, load_manifest(root), arguments.check)
+        stale, written = _process(root, arguments.check)
     except BundleError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
