@@ -14,14 +14,29 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.9.1] (2026-12-08)
+## [1.9.2] (2026-12-08)
 
 ### Fixed
 - `render` in `engine/build_bundle.py` also enforces
-  `require_every_tier`. A caller that skips `load_manifest` cannot render
-  a bundle that breaks the rule. `load_manifest` takes optional loaded
-  options. One build parses `bundle_options.json` once. Add
+  `require_every_tier` for the rendered scope. A caller that skips
+  `load_manifest` cannot render a bundle that breaks the rule. A scope
+  that omits a tier no longer blocks the render of another scope. Add
   `tests/test_engine_build_bundle_tier_rule.py`.
+- `load_manifest` takes only the persona root and always reads
+  `bundle_options.json`. A caller cannot pass options that skip the file
+  or its checks. `render` takes `options` by keyword only. One build reads
+  `bundles.json` first and parses `bundle_options.json` once. A broken
+  manifest reports before a broken options file.
+- A build renders every bundle before it writes any. A failed render
+  leaves every committed bundle untouched.
+- `render` applies the `load_manifest` shape checks to the manifest it
+  receives. It refuses an unknown tier and a source entry that is not a
+  list.
+- A scope name with a control character fails with a recovery action. A
+  `disclaimer` with a control character or leading or trailing whitespace
+  fails. An options path that is a directory or holds invalid UTF-8 fails
+  with a recovery action. Add
+  `tests/test_engine_build_bundle_option_source.py`.
 - `render` validates options that a caller passes with the same checks
   `load_options` applies to `bundle_options.json`. The `disclaimer` option
   refuses a value of only whitespace. Add
@@ -33,7 +48,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `tests/test_havel_bundles.py`. Each file asserts that
   `reviewers/havel/bundle_options.json` holds that literal.
   `tests/test_havel_build_bundle.py` also renders a sentinel disclaimer
-  from a temporary options file.
+  from a temporary options file and asserts the full header.
+- `tests/test_engine_build_bundle_tier_rule.py` and
+  `tests/test_engine_build_bundle_option_checks.py` assert full messages
+  and full bundle text.
 - Give `bundle_options.json` its own row in
   `reviewers/havel/PROVENANCE.md`. Record the removed persona builder in
   both PROVENANCE files.

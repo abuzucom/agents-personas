@@ -5,8 +5,9 @@ The builder reads <persona>/bundles.json. Each scope declares one or more
 tiers, and each tier lists source paths or globs. The header names the
 persona from its directory. An optional <persona>/bundle_options.json adds
 a declared scope line and a disclaimer line to every header. It can also
-require every scope to declare both tiers. --check renders every bundle in
-memory and fails on any byte difference without writing.
+require every scope to declare both tiers. A scope that omits a tier then
+fails the build before any write, with exit code 1. --check renders every
+bundle in memory and fails on any byte difference without writing.
 """
 
 import argparse
@@ -26,6 +27,8 @@ BUILDER_NAME = "engine/build_bundle.py"
 OPTIONS_FILENAME = "bundle_options.json"
 FLAG_OPTIONS = ("declare_scope", "require_every_tier")
 TEXT_OPTIONS = ("disclaimer",)
+FIRST_PRINTABLE = 0x20
+DELETE = 0x7F
 
 
 class BundleError(Exception):
@@ -39,24 +42,44 @@ def _check_option(name: str, value: object) -> None:
             raise BundleError(f"{OPTIONS_FILENAME}: '{name}' must be true or false.")
         return
     if name in TEXT_OPTIONS:
-        # A line break inside the value would change the header layout. A
-        # value of only whitespace would render as a blank paragraph.
-        if not isinstance(value, str) or not value.strip() or "\n" in value:
-            raise BundleError(f"{OPTIONS_FILENAME}: '{name}' must be a non-empty string on one line.")
+        _check_text_option(name, value)
         return
     known = ", ".join(FLAG_OPTIONS + TEXT_OPTIONS)
     raise BundleError(f"{OPTIONS_FILENAME}: unknown option '{name}'. Use one of {known}.")
 
 
+def _check_text_option(name: str, value: object) -> None:
+    """Raise unless a text option holds one clean line for the header."""
+    # A line break inside the value would change the header layout. A value
+    # of only whitespace would render as a blank paragraph.
+    if not isinstance(value, str) or not value.strip() or "\n" in value:
+        raise BundleError(f"{OPTIONS_FILENAME}: '{name}' must be a non-empty string on one line.")
+    # A carriage return or tab would render differently across viewers and
+    # line ending conversions.
+    if _has_control_character(value):
+        raise BundleError(f"{OPTIONS_FILENAME}: '{name}' must not contain control characters.")
+    if value != value.strip():
+        raise BundleError(f"{OPTIONS_FILENAME}: '{name}' must not start or end with whitespace.")
+
+
+def _has_control_character(text: str) -> bool:
+    """Return True when text holds an ASCII control character or DEL."""
+    return any(ord(character) < FIRST_PRINTABLE or ord(character) == DELETE for character in text)
+
+
 def load_options(root: pathlib.Path) -> dict:
     """Return the persona header options, or an empty dict when the file is absent."""
     path = root / OPTIONS_FILENAME
-    if not path.is_file():
+    # exists() rather than is_file(): a directory or other entry at this
+    # path must fail, not read as an absent file.
+    if not path.exists():
         return {}
     try:
         options = json.loads(path.read_text(encoding="utf-8"))
     except OSError as error:
         raise BundleError(f"{OPTIONS_FILENAME}: cannot read ({error}). Restore the file or remove it.")
+    except UnicodeDecodeError as error:
+        raise BundleError(f"{OPTIONS_FILENAME}: not valid UTF-8 ({error.reason}). Correct the encoding.")
     except json.JSONDecodeError as error:
         raise BundleError(f"{OPTIONS_FILENAME}: invalid JSON at line {error.lineno}. Correct the syntax.")
     check_options(options)
@@ -71,28 +94,35 @@ def check_options(options: object) -> None:
         _check_option(name, value)
 
 
-def _check_every_tier(manifest: dict) -> None:
-    """Raise when a scope omits a tier that require_every_tier demands."""
-    for scope, tiers in manifest.items():
-        missing = [tier for tier in TIERS if tier not in tiers]
-        if missing:
-            raise BundleError(
-                f"{MANIFEST_FILENAME}: scope '{scope}' omits the '{missing[0]}' tier. "
-                f"{OPTIONS_FILENAME} requires every scope to declare {', '.join(TIERS)}."
-            )
+def _check_scope_tiers(scope: str, tiers: dict) -> None:
+    """Raise when one scope omits a tier that require_every_tier demands."""
+    missing = [tier for tier in TIERS if tier not in tiers]
+    if missing:
+        named = ", ".join(f"'{tier}'" for tier in missing)
+        raise BundleError(
+            f"{MANIFEST_FILENAME}: scope '{scope}' omits the {named} tier. "
+            f"{OPTIONS_FILENAME} requires every scope to declare {', '.join(TIERS)}."
+        )
 
 
-def load_manifest(root: pathlib.Path, options: dict | None = None) -> dict:
-    """Return the parsed manifest, or raise with a recovery action.
+def load_manifest(root: pathlib.Path) -> dict:
+    """Return the parsed manifest, or raise with a recovery action."""
+    manifest, _options = _load_build(root)
+    return manifest
 
-    options defaults to the persona's bundle_options.json. A build passes
-    the options it already loaded, so one run parses the file once.
+
+def _load_build(root: pathlib.Path) -> tuple[dict, dict]:
+    """Return the checked manifest and options of one persona.
+
+    The manifest loads first, so a broken manifest reports before a broken
+    options file. Each file is parsed once.
     """
     manifest = _load_manifest_file(root)
-    options = load_options(root) if options is None else options
+    options = load_options(root)
     if options.get("require_every_tier"):
-        _check_every_tier(manifest)
-    return manifest
+        for scope, tiers in manifest.items():
+            _check_scope_tiers(scope, tiers)
+    return manifest, options
 
 
 def _load_manifest_file(root: pathlib.Path) -> dict:
@@ -106,9 +136,21 @@ def _load_manifest_file(root: pathlib.Path) -> dict:
         manifest = json.loads(raw)
     except json.JSONDecodeError as error:
         raise BundleError(f"{MANIFEST_FILENAME}: invalid JSON at line {error.lineno}. Correct the syntax.")
+    _check_manifest_shape(manifest)
+    return manifest
+
+
+def _check_manifest_shape(manifest: object) -> None:
+    """Raise unless the manifest maps printable scope names to known tiers and source lists."""
     if not isinstance(manifest, dict) or not manifest:
         raise BundleError(f"{MANIFEST_FILENAME}: expected a non-empty object mapping scope to tiers.")
     for scope, tiers in manifest.items():
+        # The scope name lands in the header and the output file name. A
+        # control character would break the header layout.
+        if _has_control_character(scope):
+            raise BundleError(
+                f"{MANIFEST_FILENAME}: scope {scope!r} contains a control character. Use printable characters only."
+            )
         if not isinstance(tiers, dict) or not tiers:
             raise BundleError(f"{MANIFEST_FILENAME}: scope '{scope}' must map at least one tier to a source list.")
         unknown = [tier for tier in tiers if tier not in TIERS]
@@ -119,7 +161,6 @@ def _load_manifest_file(root: pathlib.Path) -> dict:
             )
         for tier, sources in tiers.items():
             _check_sources(scope, tier, sources)
-    return manifest
 
 
 def _check_sources(scope: str, tier: str, sources: object) -> None:
@@ -244,12 +285,17 @@ def render(
     tier: str,
     manifest: dict,
     cache: dict | None = None,
+    *,
     options: dict | None = None,
 ) -> str:
     """Return the rendered bundle text for one scope and tier.
 
-    options defaults to the persona's bundle_options.json.
+    options defaults to one read of the persona's bundle_options.json. The
+    tier rule and the header use that same mapping.
     """
+    # A caller can pass a manifest that skipped load_manifest. The same
+    # shape rules hold on this path.
+    _check_manifest_shape(manifest)
     if scope not in manifest:
         raise BundleError(f"scope '{scope}' is absent from {MANIFEST_FILENAME}. Add it or correct the name.")
     if tier not in manifest[scope]:
@@ -259,12 +305,11 @@ def render(
     if options is None:
         options = load_options(root)
     else:
-        # Options from a caller skip load_options. The same checks apply.
         check_options(options)
-    # A caller can pass a manifest that skipped load_manifest. The tier
-    # rule holds on that path too.
+    # The rule covers the rendered scope. Another scope fails when it
+    # renders, or in load_manifest.
     if options.get("require_every_tier"):
-        _check_every_tier(manifest)
+        _check_scope_tiers(scope, manifest[scope])
     sources = resolve_sources(root, manifest[scope][tier])
     # as_posix keeps the header identical on every platform.
     names = [path.relative_to(root).as_posix() for path in sources]
@@ -323,20 +368,23 @@ def _process(root: pathlib.Path, check: bool) -> tuple[list[str], int]:
     the same validated values.
     """
     cache: dict = {}
-    options = load_options(root)
-    manifest = load_manifest(root, options)
-    stale: list[str] = []
-    written = 0
-    for scope, tier, destination in planned_outputs(root, manifest):
-        text = render(root, scope, tier, manifest, cache, options)
-        if not check:
+    manifest, options = _load_build(root)
+    # Every bundle renders before any write. A failed render then leaves
+    # the committed bundles untouched.
+    rendered = [
+        (destination, render(root, scope, tier, manifest, cache, options=options))
+        for scope, tier, destination in planned_outputs(root, manifest)
+    ]
+    if not check:
+        for destination, text in rendered:
             _write_atomically(destination, text)
-            written += 1
-            continue
+        return [], len(rendered)
+    stale: list[str] = []
+    for destination, text in rendered:
         current = destination.read_text(encoding="utf-8") if destination.is_file() else None
         if current != text:
             stale.append(destination.relative_to(root).as_posix())
-    return stale, written
+    return stale, 0
 
 
 def main(argv: list[str] | None = None) -> int:
