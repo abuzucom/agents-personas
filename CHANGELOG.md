@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.9.4] (2026-12-08)
+## [1.9.5] (2026-12-08)
 
 ### Fixed
 - `render` in `engine/build_bundle.py` refuses a manifest that differs
@@ -70,6 +70,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `reviewers/havel/docs/regimes/scope-profiles.md` states that every
   havel bundle includes the file. The 16 havel bundles carry the new
   sentence.
+- `tests/test_engine_build_bundle_option_source.py` covers a failed
+  build that deletes the bundle it created, and a failed stage that
+  removes the files already staged. The `TypeError` tests match the
+  rejected `options` keyword in place of the full interpreter wording.
 
 ## [1.9.0] (2026-12-07)
 

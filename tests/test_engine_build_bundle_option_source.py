@@ -42,6 +42,9 @@ RESTORE_ERROR_PATTERN = (
     r"bundles/a\.md: cannot restore the previous bundle \(No space left on device\)\. "
     r"Restore it from version control and rebuild\.\n\Z"
 )
+STAGE_ERROR = "error: bundles/b.md: cannot write (No space left on device). Free the path and rebuild.\n"
+# The interpreter words the TypeError. The contract is the rejected keyword.
+OPTIONS_KEYWORD_PATTERN = r"unexpected keyword argument 'options'"
 OLD_BUNDLE_MODE = 0o600
 BODY = "Sources in order:\n\n- `AUDIT.md`\n\n\n---\n\n# Hub\n"
 BUILDER_LINES = (
@@ -87,14 +90,14 @@ class OptionSourceTest(unittest.TestCase):
             root = _make_persona(Path(temp), BOTH_TIERS)
             with self.assertRaises(TypeError) as caught:
                 builder.load_manifest(root, options={})
-        self.assertEqual(str(caught.exception), "load_manifest() got an unexpected keyword argument 'options'")
+        self.assertRegex(str(caught.exception), OPTIONS_KEYWORD_PATTERN)
 
     def test_render_refuses_options_argument(self):
         with tempfile.TemporaryDirectory() as temp:
             root = _make_persona(Path(temp), BOTH_TIERS, REQUIRE_TIERS)
             with self.assertRaises(TypeError) as caught:
                 builder.render(root, "eu", "standard", BOTH_TIERS, options={"require_every_tier": False})
-        self.assertEqual(str(caught.exception), "render() got an unexpected keyword argument 'options'")
+        self.assertRegex(str(caught.exception), OPTIONS_KEYWORD_PATTERN)
 
     def test_render_refuses_foreign_manifest(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -363,6 +366,37 @@ class BuildWriteTest(unittest.TestCase):
             entries = sorted(path.name for path in bundles.iterdir())
         self.assertEqual((exit_code, first, mode, entries), (1, "old\n", expected_mode, ["a.md", "b.md"]))
         self.assertRegex(stderr, WRITE_ERROR_PATTERN.format(name="b"))
+
+    def test_failed_build_removes_new_bundle(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = _make_persona(Path(temp), TWO_SCOPES)
+            bundles = root / "bundles"
+            bundles.mkdir()
+            # a.md is absent before the build. The build creates a.md and
+            # fails on b.md. The restore deletes a.md.
+            (bundles / "b.md").mkdir()
+            exit_code, stderr = _run_main(root)
+            entries = sorted(path.name for path in bundles.iterdir())
+        self.assertEqual((exit_code, entries), (1, ["b.md"]))
+        self.assertRegex(stderr, WRITE_ERROR_PATTERN.format(name="b"))
+
+    def test_failed_stage_removes_staged_files(self):
+        real_stage = builder._stage
+        calls = []
+
+        def stage_once(destination, data, mode=builder.BUNDLE_FILE_MODE):
+            # The first bundle stages for real. The second hits a full disk.
+            calls.append(destination.name)
+            if len(calls) > 1:
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return real_stage(destination, data, mode)
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = _make_persona(Path(temp), TWO_SCOPES)
+            with mock.patch.object(builder, "_stage", side_effect=stage_once):
+                exit_code, stderr = _run_main(root)
+            entries = sorted(path.name for path in (root / "bundles").iterdir())
+        self.assertEqual((exit_code, stderr, calls, entries), (1, STAGE_ERROR, ["a.md", "b.md"], []))
 
     def test_failed_restore_names_bundles(self):
         with tempfile.TemporaryDirectory() as temp:
