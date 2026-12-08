@@ -95,8 +95,6 @@ REPEAT_NOTE = (
     "Engine note: the previous response printed {count} finding block(s) more than once. "
     "The engine removed each copy. Report each defect once, in one block."
 )
-# A narrated reply tuple holds the reply, its usage path, and the removed repeat count at this index.
-NARRATED_COUNT_INDEX = 2
 REPEAT_RESULT_NOTE = "The engine removed {count} repeated finding block(s) from the model replies before validation."
 
 
@@ -161,29 +159,13 @@ class ChunkResult:
     repeats_removed: int = 0
 
 
-def repeated_block_count(reply: str, cleaned: str, finding_rules: dict | None) -> int:
-    """Return how many finding blocks remove_repeated_findings dropped from reply."""
-    before = check_review_response.finding_block_count(reply.split("\n"), finding_rules)
-    after = check_review_response.finding_block_count(cleaned.split("\n"), finding_rules)
-    return before - after
+@dataclass(frozen=True)
+class NarratedReply:
+    """A reply that failed only on narration or coverage, kept for the fallback."""
 
-
-def check_entries_after_removal(response: str, findings: list, finding_rules: dict | None, removed: int) -> None:
-    """Fail a reply that keeps more VERDICT_JSON entries than blocks after the engine removed repeats.
-
-    A looping reply can give each copy of one block its own VERDICT_JSON
-    entry, such as one per line number. remove_repeated_findings then drops
-    the copied blocks but keeps those distinct entries. The extra entries
-    would post annotations for findings that no block states.
-    """
-    if not removed:
-        return
-    blocks = check_review_response.finding_block_count(response.split("\n"), finding_rules)
-    if len(findings) > blocks:
-        raise check_review_response.ResponseError(
-            f"after the engine removed {removed} repeated finding block(s), VERDICT_JSON holds {len(findings)} "
-            f"entries for {blocks} block(s). Keep one VERDICT_JSON entry per block"
-        )
+    response: str
+    usage_path: Path
+    repeats_removed: int = 0
 
 
 def adapter_command(options: RunOptions) -> tuple[list[str], dict]:
@@ -364,7 +346,7 @@ def review_chunk(
     attempts: list[dict] = []
     for attempt in range(2):
         # Only the latest attempt decides the fallback. Each attempt starts clear.
-        narrated = None
+        narrated: NarratedReply | None = None
         prompt_path = work / f"{stem}.prompt.{attempt}.txt"
         usage_path = work / f"{stem}.usage.{attempt}.json"
         prompt_path.write_text(system_prompt + note, encoding="utf-8", newline="\n")
@@ -374,8 +356,9 @@ def review_chunk(
         if completed.returncode:
             diagnostics = review_output.clean_text(completed.stderr.strip(), MAX_PROBLEM_CHARS)
             raise ReviewError(f"model command failed with exit code {completed.returncode}: {diagnostics}")
-        response = check_review_response.remove_repeated_findings(completed.stdout, finding_rules)
-        removed = repeated_block_count(completed.stdout, response, finding_rules)
+        response, removed, _entries = check_review_response.remove_repeated_findings_counted(
+            completed.stdout, finding_rules
+        )
         try:
             verdict, payload = validate_reply(
                 response,
@@ -386,13 +369,12 @@ def review_chunk(
                 require_coverage=require_coverage,
                 ignore_paths=ignore_paths,
             )
-            check_entries_after_removal(response, payload["findings"], finding_rules, removed)
         except check_review_response.ResponseError as error:
             problem = str(error)[:MAX_PROBLEM_CHARS]
             attempts.append({"reply": response, "problem": problem, "repeats_removed": removed})
             note = retry_note(problem, removed)
             if isinstance(error, check_review_response.NarrationError):
-                narrated = (response, usage_path, removed)
+                narrated = NarratedReply(response, usage_path, removed)
             continue
         return ChunkResult(verdict, payload["findings"], response, read_usage(usage_path), repeats_removed=removed)
     if narrated is not None:
@@ -403,7 +385,7 @@ def review_chunk(
 
 
 def narration_fallback(
-    narrated: tuple[str, Path] | tuple[str, Path, int],
+    narrated: NarratedReply | tuple[str, Path],
     case_path: Path,
     json_mode: str | None,
     finding_rules: dict | None,
@@ -415,26 +397,31 @@ def narration_fallback(
     """Return NEEDS-HUMAN with the findings of a retry that failed only on narration or coverage.
 
     The reply passed every other engine and persona check. A person decides
-    on its findings. The narrating report stays in the record. narrated
-    holds the reply, its usage path, and an optional count of the repeated
-    blocks the engine removed from it.
+    on its findings. The narrating report stays in the record. A caller may
+    still pass the earlier (reply, usage path) tuple. It carries no removed
+    repeat count.
     """
-    response, usage_path = narrated[0], narrated[1]
-    removed = narrated[2] if len(narrated) > NARRATED_COUNT_INDEX else 0
+    if not isinstance(narrated, NarratedReply):
+        narrated = NarratedReply(*narrated)
     try:
         _verdict, payload = validate_reply(
-            response, case_path, json_mode, finding_rules, persona_dir, allow_narration=True, ignore_paths=ignore_paths
+            narrated.response,
+            case_path,
+            json_mode,
+            finding_rules,
+            persona_dir,
+            allow_narration=True,
+            ignore_paths=ignore_paths,
         )
-        check_entries_after_removal(response, payload["findings"], finding_rules, removed)
     except check_review_response.ResponseError as error:
         raise ReviewError(f"invalid response after one retry: {problem}; {error}", attempts) from error
     return ChunkResult(
         "NEEDS-HUMAN",
         payload["findings"],
-        response,
-        read_usage(usage_path),
+        narrated.response,
+        read_usage(narrated.usage_path),
         f"process narration after one retry: {problem}",
-        repeats_removed=removed,
+        repeats_removed=narrated.repeats_removed,
     )
 
 

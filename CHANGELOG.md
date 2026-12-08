@@ -41,12 +41,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   title or a What, Why it matters, or Fix field that opens with a pointer
   such as `Same as above`, `See above`, `As above`, `Ditto`, or `Same as
   the previous finding` raises a `ResponseError` in every mode when
-  nothing or only a scope follows the pointer. `See above, but for the
-  export path` fails. `As above, the parser drops the empty part` and
-  `Same as the previous check, the guard is missing here` state a new
-  clause and pass. Text that places code, such as `see above the loop`,
-  stays allowed. The header title counts with or without a ` - `
-  separator. Add `tests/test_engine_finding_back_reference.py`,
+  nothing follows the pointer, or when the rest opens with a scope word
+  and adds no new clause. `See above, but for the export path` fails.
+  `As above, the parser drops the empty part`, `Same as the previous
+  check, the guard is missing here`, and `See above in the export path,
+  the parser drops the empty part` state a new clause and pass. Text that
+  places code, such as `see above the loop`, stays allowed. The header
+  title counts with or without a ` - ` separator. A field label with no
+  text counts the next line of the block. Add `tests/test_engine_finding_back_reference.py`,
   `tests/test_engine_back_reference_scope.py`,
   `tests/test_engine_bare_back_reference.py`, and
   `tests/test_engine_back_reference_coverage.py`.
@@ -57,14 +59,20 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Keep removed repeats visible. The retry note tells the model how many
   repeated blocks the engine removed. result.json gains a note with the
   count. failure.json and its pull request comment count the removed
-  blocks per rejected reply. A reply that keeps more VERDICT_JSON entries
-  than blocks after the removal fails validation. Add
+  blocks per rejected reply. The BLOCK confirmation and the narration
+  fallback keep the count. `remove_repeated_findings_counted` returns the
+  cleaned reply with the dropped block and entry counts. Add
   `tests/test_engine_repeat_visibility.py` and
   `tests/test_engine_repeat_removal_edges.py`.
+- Fail a reply with finding blocks when its VERDICT_JSON entries differ
+  from the blocks in number. An extra entry posts an annotation for a
+  finding that no block states. A missing entry leaves a stated finding
+  without its annotation. A reply without finding blocks passes.
 - Grade eval replies under the shared review rules. A live
   `engine/run_eval.py` run sends the prompt from `with_review_rules`. It
   drops repeated finding blocks before grading. A removed repeat, a back
-  reference, and a restated block each add a failing grade. Add
+  reference, a restated block, and an entry count mismatch each add a
+  failing grade. Grade details count lines of the cleaned reply. Add
   `tests/test_engine_eval_review_rules.py` and
   `tests/test_engine_eval_rule_grades.py`.
 - Document the rule order of `with_review_rules`. Add

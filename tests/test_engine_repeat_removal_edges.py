@@ -73,6 +73,14 @@ class VerdictJsonShapeTest(unittest.TestCase):
         self.assertEqual(cleaned[-3], earlier)
         self.assertEqual(cleaned[-2].count('"line": 3'), 1)
 
+    def test_json_above_verdict_unchanged(self):
+        early = 'VERDICT_JSON: {"mode": "PR", "verdict": "BLOCK", "findings": [' + ENTRY + ", " + ENTRY + "]}"
+        reply = f"{BLOCK}\n\n{early}\nVERDICT: BLOCK\n"
+        cleaned = validator.remove_repeated_findings_counted(reply, SEVERITY_RULES)
+        self.assertEqual(cleaned, (reply, 0, 0))
+        with self.assertRaisesRegex(validator.ResponseError, "VERDICT_JSON must be the final report line"):
+            validator.validate_response(cleaned.response, "PR", SEVERITY_RULES)
+
 
 class FindingBlockCountTest(unittest.TestCase):
     """finding_block_count counts the blocks above the final VERDICT line."""

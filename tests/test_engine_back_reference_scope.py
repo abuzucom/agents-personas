@@ -74,6 +74,8 @@ class BackReferenceScopeTest(unittest.TestCase):
             "the guard, see above the loop, skips the dollar sign.",
             "the banner renders as above-the-fold content without the check.",
             "the export repeats the defect described as above the threshold.",
+            "as above the threshold, the export repeats the defect.",
+            "see above the loop for the guard that skips the dollar sign.",
         ):
             with self.subTest(text=text):
                 self.assert_accepted(_response([_block(what=text)]))

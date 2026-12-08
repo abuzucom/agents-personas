@@ -8,6 +8,7 @@ state no finding and stay unread.
 """
 
 import json
+import re
 import unittest
 
 from tests import engine_loader
@@ -88,6 +89,8 @@ class HeaderTitleTest(unittest.TestCase):
             "[HIGH] gate.py:10 - Same-origin check skips the export",
             "[HIGH] gate.py:10 Same as the previous check, the export skips the guard",
             "[HIGH] gate.py:1234 - See above the loop for the missing guard",
+            "[HIGH] gate.py:10 - Same as above the guard in gate.py, the export skips it",
+            "[HIGH] gate.py:10 - Same as above the guard in gate.py",
         ):
             with self.subTest(header=header):
                 reply = _response([OWN_BLOCK, _block(header)])
@@ -146,6 +149,14 @@ class BlockLayoutTest(unittest.TestCase):
         reply = _response([OWN_BLOCK, block])
         self.assertEqual(validator.back_reference_lines(reply.split("\n"), SEVERITY_RULES), [])
 
+    def test_wrapped_field_reference_rejected(self):
+        block = _block().replace("  What: the export skips it.", "  What:\n    Same as above.")
+        reply = _response([OWN_BLOCK, block])
+        self.assertEqual(
+            validator.back_reference_lines(reply.split("\n"), SEVERITY_RULES),
+            _line_numbers(reply, "    Same as above."),
+        )
+
     def test_empty_field_text_accepted(self):
         block = _block().replace("  What: the export skips it.", "  What:")
         reply = _response([OWN_BLOCK, block])
@@ -171,9 +182,8 @@ class ReportedLineLimitTest(unittest.TestCase):
         self.assertEqual(validator.back_reference_lines(reply.split("\n"), SEVERITY_RULES), referring)
         with self.assertRaises(validator.ResponseError) as raised:
             validator.validate_response(reply, "PR", SEVERITY_RULES)
-        shown = ", ".join(str(number) for number in referring[: validator.MAX_REPORTED_LINES])
-        self.assertIn(f"report line(s) {shown} refers", str(raised.exception))
-        self.assertNotIn(str(referring[validator.MAX_REPORTED_LINES]), str(raised.exception).split(" refers")[0])
+        listed = re.search(r"report line\(s\) ([\d, ]+) refers", str(raised.exception)).group(1)
+        self.assertEqual([int(number) for number in listed.split(", ")], referring[: validator.MAX_REPORTED_LINES])
 
 
 if __name__ == "__main__":

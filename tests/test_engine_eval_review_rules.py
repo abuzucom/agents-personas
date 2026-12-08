@@ -33,10 +33,13 @@ BACK_REFERENCE_BLOCK = (
 )
 
 
+LINE_BY_BLOCK = {BLOCK: 3, BACK_REFERENCE_BLOCK: 9}
+
+
 def _reply(blocks: list[str]) -> str:
-    """Return a BLOCK reply that holds blocks."""
-    finding = {"severity": "HIGH", "file": "app.py", "line": 3}
-    payload = {"mode": "PR", "verdict": "BLOCK", "findings": [finding]}
+    """Return a BLOCK reply that holds blocks and one VERDICT_JSON entry per block."""
+    findings = [{"severity": "HIGH", "file": "app.py", "line": LINE_BY_BLOCK[block]} for block in blocks]
+    payload = {"mode": "PR", "verdict": "BLOCK", "findings": findings}
     report = "\n\n".join(blocks)
     return "\n".join([report, "", "VERDICT: BLOCK", "VERDICT_JSON: " + json.dumps(payload)]) + "\n"
 
@@ -92,11 +95,15 @@ class EvalRepeatTest(unittest.TestCase):
             "    copies = response.count('[HIGH] app.py:3')\n"
             "    return [('block count', copies == 1, f'copies={copies}')]\n"
         )
-        _calls, output, failures = _run_counted(_reply([BLOCK, BLOCK, BLOCK]), extension)
+        reply = _reply([BLOCK, BLOCK, BLOCK])
+        _calls, output, failures = _run_counted(reply, extension)
         self.assertIn("pass  review/block-pr (block count): copies=1", output)
         self.assertNotIn("FAIL  review/block-pr (block count)", output)
-        self.assertIn("FAIL  review/block-pr (repeated findings): the reply printed 2 finding block(s)", output)
+        detail = "the engine removed 2 repeated finding block(s) and 2 repeated VERDICT_JSON entries"
+        self.assertIn(f"FAIL  review/block-pr (repeated findings): {detail}", output)
         self.assertEqual(failures, 1)
+        _cleaned, grades = run_eval.apply_review_rules(reply, {})
+        self.assertEqual(grades, [("repeated findings", False, detail)])
 
 
 class EvalBackReferenceTest(unittest.TestCase):
@@ -104,11 +111,13 @@ class EvalBackReferenceTest(unittest.TestCase):
 
     def test_back_reference_fails_grade(self):
         reply = _reply([BLOCK, BACK_REFERENCE_BLOCK])
-        line_number = reply.split("\n").index("  What: Same as above.") + 1
+        line_number = 7
+        self.assertEqual(reply.split("\n")[line_number - 1], "  What: Same as above.")
+        detail = f"a finding block on cleaned reply line(s) {line_number} refers to another"
         _calls, output, failures = _run_counted(reply)
-        self.assertIn(
-            f"FAIL  review/block-pr (distinct findings): a finding block on report line(s) {line_number}", output
-        )
+        self.assertIn(f"FAIL  review/block-pr (distinct findings): {detail}", output)
+        _cleaned, grades = run_eval.apply_review_rules(reply, {})
+        self.assertEqual(grades, [("distinct findings", False, detail)])
         self.assertEqual(failures, 1)
         passed, total = re.search(r"(\d+)/(\d+) response checks passed", output).groups()
         self.assertEqual(int(total) - int(passed), 1)

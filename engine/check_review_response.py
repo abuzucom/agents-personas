@@ -15,7 +15,7 @@ import json
 import re
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 VERDICTS = ("APPROVE", "BLOCK", "NEEDS-HUMAN")
 VERDICT_PATTERN = re.compile(r"^VERDICT:\s*(APPROVE|BLOCK|NEEDS-HUMAN)(?:\s+-\s+.*)?$")
@@ -115,10 +115,12 @@ SELF_DISMISSAL_PATTERN = re.compile(
 REQUIRED_BLOCK_FIELDS = ("What:", "Why it matters:", "Fix:")
 DEFAULT_BLOCK_SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW")
 BULLET_PREFIX_PATTERN = re.compile(r"^(?:[-*+]\s+)")
-# The header pattern stops after the first digit of the line number. The rest
-# of the line number, a closing backtick, and an optional " - ", ":", or "|"
-# separator precede the title. A header without a separator still has a title.
-TITLE_START_PATTERN = re.compile(r"[\d`]*\s*(?:[-:|]\s*)?")
+# _finding_header_pattern matches a header through the first digit of its
+# line number. LOCATION_REST_PATTERN then consumes the remaining digits, a
+# closing backtick, and an optional " - ", ":", or "|" separator. Every part
+# is optional, so the pattern always matches. A header without a separator
+# still has a title.
+LOCATION_REST_PATTERN = re.compile(r"[\d`]*\s*(?:[-:|]\s*)?")
 # A back reference problem names at most this many report lines. The retry
 # note stays short when a looping reply refers back on every block.
 MAX_REPORTED_LINES = 5
@@ -139,17 +141,22 @@ COVERAGE_LABELS = ("Scope:", "Unseen:")
 # finding under a new title and states nothing alone. back_reference_lines
 # applies one rule to every opener. BACK_REFERENCE_OPENER_PATTERN matches the
 # pointer at the start of the title or field. The statement counts as a back
-# reference when nothing follows the pointer or when only a scope qualifier
-# follows it. SCOPE_ONLY_REST_PATTERN reads that rest:
+# reference when nothing follows the pointer, or when the rest opens with a
+# scope word and adds no further clause:
 # - "Same as above." and "See above, but for the export path." point back and
 #   add only a scope. Both count.
-# - "Ditto for the export path" adds only a scope and counts.
+# - "Ditto for gate.py" adds only a scope and counts. A period inside a file
+#   name is no clause break.
 # - "As above, the parser drops the empty part" and "Same as the previous
 #   check, the guard is missing here" state a new clause. Neither counts.
+# - "See above in the export path, the parser drops the empty part" adds a
+#   clause after the scope and does not count.
+# - "Same as above for the export path, which also skips the check" adds a
+#   relative clause to the scope only and counts.
 # - "See above the guard" and "Ditto marks hide the part" name code. Neither
 #   counts.
-# Each alternative names fixed words, and the rest pattern repeats one
-# character class, so neither pattern can backtrack across the line.
+# Each alternative names fixed words, and each rest pattern repeats one
+# character class, so no pattern can backtrack across the line.
 _FINDING_NOUN = r"(?:issue|defect|problem|finding|gap|case|check|fix)"
 _BLOCK_NOUN = rf"(?:{_FINDING_NOUN}|block|one|item|entry)"
 _EARLIER_BLOCK = (
@@ -162,9 +169,12 @@ _REFERENCE_OPENER = (
     r"|see\s+above|as\s+above|ditto"
 )
 BACK_REFERENCE_OPENER_PATTERN = re.compile(rf"(?:{_REFERENCE_OPENER})\b", re.IGNORECASE)
-SCOPE_ONLY_REST_PATTERN = re.compile(
-    r"[\s.,;:!()-]*(?:$|(?:but|except|only|also|again|for|in|on|at|with|plus|and|too)\b)", re.IGNORECASE
-)
+POINTER_TRAILING_MARKS = " \t.,;:!?()-"
+SCOPE_WORD_PATTERN = re.compile(r"(?:but|except|only|also|again|for|in|on|at|with|plus|too)\b", re.IGNORECASE)
+# A comma, semicolon, colon, or sentence mark followed by a space and more
+# text starts a new clause. A relative clause such as ", which also skips the
+# check" only extends the scope and starts no new statement.
+CLAUSE_BREAK_PATTERN = re.compile(r"[,;:.!?]\s+(?!(?:which|that|where|who)\b)\S", re.IGNORECASE)
 
 
 class ResponseError(ValueError):
@@ -315,8 +325,9 @@ def _header_title(line: str, header: re.Pattern[str]) -> str:
     location = header.match(line)
     if location is None:
         return ""
-    start = TITLE_START_PATTERN.match(line, location.end())
-    return line[start.end() :].strip()
+    rest = LOCATION_REST_PATTERN.match(line, location.end())
+    title_start = rest.end() if rest is not None else location.end()
+    return line[title_start:].strip()
 
 
 def _field_text(line: str) -> tuple[str, str]:
@@ -332,15 +343,34 @@ def _field_text(line: str) -> tuple[str, str]:
     return "", ""
 
 
-def _statement_text(line: str, header: re.Pattern[str], is_header: bool) -> str:
-    """Return the text a block line states as its own finding, or an empty string.
+def _statements(block: list[str], header: re.Pattern[str]) -> list[tuple[int, str]]:
+    """Return the offset and the opening text of the title and of each required field of a block.
 
     A header states its title. A What, Why it matters, or Fix line states the
-    text after its label. Other lines state no finding.
+    text after its label. A label with no text on its own line opens on the
+    next nonblank line of the block, so that line counts instead. Other lines
+    state no finding.
     """
-    if is_header:
-        return _header_title(line, header)
-    return _field_text(line)[1]
+    statements = [(0, _header_title(block[0], header))]
+    for offset, line in enumerate(block[1:], 1):
+        field, text = _field_text(line)
+        if not field:
+            continue
+        if text:
+            statements.append((offset, text))
+            continue
+        following = _next_nonblank(block, offset + 1)
+        if following is not None and not _field_text(block[following])[0]:
+            statements.append((following, block[following].strip()))
+    return statements
+
+
+def _next_nonblank(block: list[str], start: int) -> int | None:
+    """Return the offset of the first nonblank block line at or after start, or None."""
+    for offset in range(start, len(block)):
+        if block[offset].strip():
+            return offset
+    return None
 
 
 def is_back_reference(text: str) -> bool:
@@ -348,7 +378,12 @@ def is_back_reference(text: str) -> bool:
     opener = BACK_REFERENCE_OPENER_PATTERN.match(text)
     if opener is None:
         return False
-    return SCOPE_ONLY_REST_PATTERN.match(text, opener.end()) is not None
+    rest = text[opener.end() :].lstrip(POINTER_TRAILING_MARKS)
+    if not rest:
+        return True
+    if SCOPE_WORD_PATTERN.match(rest) is None:
+        return False
+    return CLAUSE_BREAK_PATTERN.search(rest) is None
 
 
 def _finding_blocks(lines: list[str], rules: dict[str, Any] | None) -> list[tuple[int, list[str]]]:
@@ -388,8 +423,8 @@ def back_reference_lines(lines: list[str], rules: dict[str, Any] | None) -> list
     return [
         index + offset + 1
         for index, block in _finding_blocks(lines, rules)
-        for offset, line in enumerate(block)
-        if is_back_reference(_statement_text(line, header, offset == 0))
+        for offset, text in _statements(block, header)
+        if is_back_reference(text)
     ]
 
 
@@ -435,10 +470,11 @@ def _block_key(block: list[str]) -> tuple[str, ...]:
     return tuple(line.strip() for line in block if line.strip())
 
 
-def _unique_report(report: list[str], header: re.Pattern[str]) -> list[str]:
-    """Return the report lines with the first copy of each finding block only."""
+def _unique_report(report: list[str], header: re.Pattern[str]) -> tuple[list[str], int]:
+    """Return the report lines with the first copy of each finding block only, and the dropped block count."""
     kept: list[str] = []
     seen: set[tuple[str, ...]] = set()
+    dropped = 0
     index = 0
     while index < len(report):
         if not header.match(report[index]):
@@ -447,15 +483,17 @@ def _unique_report(report: list[str], header: re.Pattern[str]) -> list[str]:
             continue
         end = _block_end(report, index + 1, header)
         key = _block_key(report[index:end])
-        if key not in seen:
+        if key in seen:
+            dropped += 1
+        else:
             seen.add(key)
             kept.extend(report[index:end])
         index = end
-    return kept
+    return kept, dropped
 
 
-def _unique_json_line(line: str) -> str:
-    """Return a VERDICT_JSON line with the first copy of each finding entry only.
+def _unique_json_line(line: str) -> tuple[str, int]:
+    """Return a VERDICT_JSON line with the first copy of each finding entry only, and the dropped entry count.
 
     A line that is not a JSON object with a findings list stays unchanged. The
     validator reports that problem. A line without a repeated entry also stays
@@ -464,9 +502,9 @@ def _unique_json_line(line: str) -> str:
     try:
         payload = json.loads(line[len(VERDICT_JSON_PREFIX) :].lstrip())
     except json.JSONDecodeError:
-        return line
+        return line, 0
     if not isinstance(payload, dict) or not isinstance(payload.get("findings"), list):
-        return line
+        return line, 0
     unique: list[Any] = []
     seen: set[str] = set()
     for finding in payload["findings"]:
@@ -474,29 +512,74 @@ def _unique_json_line(line: str) -> str:
         if key not in seen:
             seen.add(key)
             unique.append(finding)
-    if len(unique) == len(payload["findings"]):
-        return line
-    return VERDICT_JSON_PREFIX + " " + json.dumps({**payload, "findings": unique})
+    dropped = len(payload["findings"]) - len(unique)
+    if not dropped:
+        return line, 0
+    return VERDICT_JSON_PREFIX + " " + json.dumps({**payload, "findings": unique}), dropped
 
 
-def remove_repeated_findings(response: str, rules: dict[str, Any] | None = None) -> str:
-    """Return the response without a finding block or VERDICT_JSON entry that repeats an earlier one.
+class RepeatRemoval(NamedTuple):
+    """A reply without its repeats, and how many blocks and VERDICT_JSON entries the removal dropped."""
+
+    response: str
+    blocks_removed: int
+    entries_removed: int
+
+
+def remove_repeated_findings_counted(response: str, rules: dict[str, Any] | None = None) -> RepeatRemoval:
+    """Return the response without repeated finding blocks or VERDICT_JSON entries, with the dropped counts.
 
     A review model can loop and print one finding many times. Every persona
     reply passes through this step before validation, so no comment, check
     annotation, or failure record shows a repeated finding. The first copy
     keeps its place. Text outside finding blocks stays unchanged. A reply
     without a VERDICT line, such as one cut off mid-loop, loses its repeats
-    too.
+    too. A dropped block is an exact copy of a kept block, so the kept report
+    still states every finding the model wrote.
     """
     lines = response.split("\n")
     header = _finding_header_pattern(_severities(rules))
     report = _report_lines(lines)
     tail = lines[len(report) :]
+    entries_removed = 0
     json_indexes = [index for index, line in enumerate(tail) if line.startswith(VERDICT_JSON_PREFIX)]
     if json_indexes:
-        tail[json_indexes[-1]] = _unique_json_line(tail[json_indexes[-1]])
-    return "\n".join(_unique_report(report, header) + tail)
+        tail[json_indexes[-1]], entries_removed = _unique_json_line(tail[json_indexes[-1]])
+    kept, blocks_removed = _unique_report(report, header)
+    return RepeatRemoval("\n".join(kept + tail), blocks_removed, entries_removed)
+
+
+def remove_repeated_findings(response: str, rules: dict[str, Any] | None = None) -> str:
+    """Return the response without a finding block or VERDICT_JSON entry that repeats an earlier one."""
+    return remove_repeated_findings_counted(response, rules).response
+
+
+def verdict_json_findings(lines: list[str]) -> list[Any] | None:
+    """Return the findings list of the last VERDICT_JSON line, or None when it is absent or malformed."""
+    json_lines = [line for line in lines if line.startswith(VERDICT_JSON_PREFIX)]
+    if not json_lines:
+        return None
+    try:
+        payload = json.loads(json_lines[-1][len(VERDICT_JSON_PREFIX) :].lstrip())
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(payload, dict) or not isinstance(payload.get("findings"), list):
+        return None
+    return payload["findings"]
+
+
+def entry_count_problem(lines: list[str], findings: list[Any], rules: dict[str, Any] | None) -> str:
+    """Return why the VERDICT_JSON entries do not match the finding blocks one to one, or an empty string.
+
+    Each finding block has one VERDICT_JSON entry. An extra entry posts an
+    annotation for a finding that no block states. A missing entry leaves a
+    stated finding without its annotation. A reply without finding blocks
+    reports its findings only in VERDICT_JSON and passes.
+    """
+    blocks = finding_block_count(lines, rules)
+    if not blocks or len(findings) == blocks:
+        return ""
+    return f"VERDICT_JSON holds {len(findings)} entries for {blocks} finding block(s). Keep one VERDICT_JSON entry per block"
 
 
 def coverage_problem(lines: list[str], expected_mode: str | None = None) -> str:
@@ -630,6 +713,9 @@ def validate_response(
             "earlier block under another title. Report each defect once. Remove each such block and its "
             "VERDICT_JSON entry, or merge the titles into the earlier block"
         )
+    mismatch = entry_count_problem(lines, payload["findings"], finding_rules)
+    if mismatch:
+        raise ResponseError(mismatch)
     narration = [] if allow_narration else process_narration_lines(response)
     if narration:
         numbers = ", ".join(str(number) for number in narration[:5])

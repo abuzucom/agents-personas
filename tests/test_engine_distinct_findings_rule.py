@@ -7,6 +7,7 @@ rule to every persona prompt before any adapter runs, so every model and
 every persona reads it.
 """
 
+import json
 import unittest
 
 from tests import test_engine_run_review as fixture
@@ -58,12 +59,19 @@ class DistinctFindingsRuleTest(unittest.TestCase):
             "  Why it matters: a list runs as two commands.\n"
             "  Fix: reject the empty part."
         )
+        finding = {"severity": "HIGH", "file": "app.py", "line": 1}
+        payload = {"mode": "PR", "verdict": "NEEDS-HUMAN", "findings": [finding, {**finding, "line": 2}]}
         for phrase in ("Same as above.", "See above.", "Ditto."):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase.rstrip("."), envelope.DISTINCT_FINDINGS_RULE)
                 referring = block.replace("  What: the parser drops the empty part.", f"  What: {phrase}")
-                lines = [*f"{block}\n\n{referring}".split("\n")]
-                self.assertEqual(validator.back_reference_lines(lines, None), [len(block.split("\n")) + 3])
+                reply = (
+                    f"{block}\n\n{referring}\n\nVERDICT: NEEDS-HUMAN - findings\nVERDICT_JSON: {json.dumps(payload)}\n"
+                )
+                lines = reply.split("\n")
+                self.assertEqual(validator.back_reference_lines(lines, None), [lines.index(f"  What: {phrase}") + 1])
+                with self.assertRaisesRegex(validator.ResponseError, "refers to another finding"):
+                    validator.validate_response(reply, "PR")
 
 
 if __name__ == "__main__":
