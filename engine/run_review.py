@@ -2,8 +2,11 @@
 """Review one pull request mode end to end and write result.json.
 
 The runner builds the fenced envelopes, calls the model once per chunk, and
-validates each reply. An invalid reply gets one retry with a validation note
-in the system prompt. A second invalid reply fails the run without a
+validates each reply. Each reply first loses every repeated finding block
+and VERDICT_JSON entry, so no record shows one finding twice. The result,
+the retry note, and the failure record state how many blocks the engine
+removed. An invalid reply gets one retry with a validation note in the
+system prompt. A second invalid reply fails the run without a
 verdict. The workflow then concludes the check neutral with a warning. It
 never reports success without a verdict. An adapter capacity exit records
 NEEDS-HUMAN for that chunk.
@@ -88,6 +91,11 @@ RETRY_NOTE = (
     "Engine note: the previous response failed validation ({problem}). Return a "
     "report that ends with the VERDICT line and the VERDICT_JSON line."
 )
+REPEAT_NOTE = (
+    "Engine note: the previous response printed {count} finding block(s) more than once. "
+    "The engine removed each copy. Report each defect once, in one block."
+)
+REPEAT_RESULT_NOTE = "The engine removed {count} repeated finding block(s) from the model replies before validation."
 
 
 class ReviewError(RuntimeError):
@@ -146,6 +154,18 @@ class ChunkResult:
     # renders one section per run. An empty list leaves the chunk entry in
     # result.json in its single-run shape.
     runs: list[RunRecord] = field(default_factory=list)
+    # The number of repeated finding blocks the engine removed from the
+    # replies behind this chunk before validation.
+    repeats_removed: int = 0
+
+
+@dataclass(frozen=True)
+class NarratedReply:
+    """A reply that failed only on narration or coverage, kept for the fallback."""
+
+    response: str
+    usage_path: Path
+    repeats_removed: int = 0
 
 
 def adapter_command(options: RunOptions) -> tuple[list[str], dict]:
@@ -295,6 +315,18 @@ def validate_reply(
     return verdict, payload
 
 
+def retry_note(problem: str, removed: int) -> str:
+    """Return the system prompt suffix of a retry after an invalid reply.
+
+    A reply that lost repeated blocks also gets the repeat note, so the model
+    learns that it looped even when another check rejected the reply.
+    """
+    notes = [RETRY_NOTE.format(problem=problem)]
+    if removed:
+        notes.append(REPEAT_NOTE.format(count=removed))
+    return "\n\n" + "\n".join(notes) + "\n"
+
+
 def review_chunk(
     options: RunOptions,
     system_prompt: str,
@@ -312,9 +344,11 @@ def review_chunk(
     note = ""
     problem = ""
     attempts: list[dict] = []
+    # The chunk result counts the repeats the engine removed from every attempt.
+    removed_total = 0
     for attempt in range(2):
         # Only the latest attempt decides the fallback. Each attempt starts clear.
-        narrated = None
+        narrated: NarratedReply | None = None
         prompt_path = work / f"{stem}.prompt.{attempt}.txt"
         usage_path = work / f"{stem}.usage.{attempt}.json"
         prompt_path.write_text(system_prompt + note, encoding="utf-8", newline="\n")
@@ -324,9 +358,13 @@ def review_chunk(
         if completed.returncode:
             diagnostics = review_output.clean_text(completed.stderr.strip(), MAX_PROBLEM_CHARS)
             raise ReviewError(f"model command failed with exit code {completed.returncode}: {diagnostics}")
+        response, removed, _entries = check_review_response.remove_repeated_findings_counted(
+            completed.stdout, finding_rules
+        )
+        removed_total += removed
         try:
             verdict, payload = validate_reply(
-                completed.stdout,
+                response,
                 case_path,
                 json_mode,
                 finding_rules,
@@ -336,12 +374,14 @@ def review_chunk(
             )
         except check_review_response.ResponseError as error:
             problem = str(error)[:MAX_PROBLEM_CHARS]
-            attempts.append({"reply": completed.stdout, "problem": problem})
-            note = "\n\n" + RETRY_NOTE.format(problem=problem) + "\n"
+            attempts.append({"reply": response, "problem": problem, "repeats_removed": removed})
+            note = retry_note(problem, removed)
             if isinstance(error, check_review_response.NarrationError):
-                narrated = (completed.stdout, usage_path)
+                narrated = NarratedReply(response, usage_path, removed_total)
             continue
-        return ChunkResult(verdict, payload["findings"], completed.stdout, read_usage(usage_path))
+        return ChunkResult(
+            verdict, payload["findings"], response, read_usage(usage_path), repeats_removed=removed_total
+        )
     if narrated is not None:
         return narration_fallback(
             narrated, case_path, json_mode, finding_rules, persona_dir, problem, attempts, ignore_paths
@@ -350,7 +390,7 @@ def review_chunk(
 
 
 def narration_fallback(
-    narrated: tuple[str, Path],
+    narrated: NarratedReply | tuple[str, Path],
     case_path: Path,
     json_mode: str | None,
     finding_rules: dict | None,
@@ -362,21 +402,31 @@ def narration_fallback(
     """Return NEEDS-HUMAN with the findings of a retry that failed only on narration or coverage.
 
     The reply passed every other engine and persona check. A person decides
-    on its findings. The narrating report stays in the record.
+    on its findings. The narrating report stays in the record. A caller may
+    still pass the earlier (reply, usage path) tuple. It carries no removed
+    repeat count.
     """
-    response, usage_path = narrated
+    if not isinstance(narrated, NarratedReply):
+        narrated = NarratedReply(*narrated)
     try:
         _verdict, payload = validate_reply(
-            response, case_path, json_mode, finding_rules, persona_dir, allow_narration=True, ignore_paths=ignore_paths
+            narrated.response,
+            case_path,
+            json_mode,
+            finding_rules,
+            persona_dir,
+            allow_narration=True,
+            ignore_paths=ignore_paths,
         )
     except check_review_response.ResponseError as error:
         raise ReviewError(f"invalid response after one retry: {problem}; {error}", attempts) from error
     return ChunkResult(
         "NEEDS-HUMAN",
         payload["findings"],
-        response,
-        read_usage(usage_path),
+        narrated.response,
+        read_usage(narrated.usage_path),
         f"process narration after one retry: {problem}",
+        repeats_removed=narrated.repeats_removed,
     )
 
 
@@ -487,12 +537,13 @@ def confirm_block(first: ChunkResult, confirmation: ChunkResult, persona_dir: Pa
     repeated = finding_classes(first.findings, first_canonical) & finding_classes(
         confirmation.findings, second_canonical
     )
+    removed = first.repeats_removed + confirmation.repeats_removed
     if confirmation.verdict == "BLOCK" and repeated:
-        return ChunkResult("BLOCK", findings, report, usage, first.reason, runs)
+        return ChunkResult("BLOCK", findings, report, usage, first.reason, runs, removed)
     reason = (
         f"BLOCK not confirmed: the confirmation run returned {confirmation.verdict} without a repeated finding class"
     )
-    return ChunkResult("NEEDS-HUMAN", findings, report, usage, reason, runs)
+    return ChunkResult("NEEDS-HUMAN", findings, report, usage, reason, runs, removed)
 
 
 def run_record(label: str, result: ChunkResult) -> RunRecord:
@@ -512,6 +563,12 @@ def review_confirmed_chunk(
         return first
     confirmation = review_chunk(*arguments, run_name="confirm", require_coverage=coverage, ignore_paths=ignored)
     return confirm_block(first, confirmation, persona_dir)
+
+
+def repeat_notes(results: list[ChunkResult]) -> list[str]:
+    """Return the result note that counts removed repeated blocks, or no note."""
+    removed = sum(item.repeats_removed for item in results)
+    return [REPEAT_RESULT_NOTE.format(count=removed)] if removed else []
 
 
 def sum_usage(results: list[ChunkResult]) -> dict:
@@ -631,7 +688,7 @@ def run_mode(options: RunOptions) -> dict:
     if options.stage == "build":
         return {"stage": "build", "chunks": len(case["chunks"]), "unreviewed": case["unreviewed"]}
     prompt_text = reviewers.load_prompt(persona_dir, entry["prompt"])
-    system_prompt = envelope.with_findings_only_rule(envelope.with_fence_rule(prompt_text))
+    system_prompt = envelope.with_review_rules(prompt_text)
     case_dir = options.out_dir / "case" / "envelopes"
     results = [
         review_confirmed_chunk(options, system_prompt, case_dir / chunk["envelope"], entry, persona_dir)
@@ -646,7 +703,8 @@ def run_mode(options: RunOptions) -> dict:
         "head_sha": options.head,
         "verdict": verdict,
         "reasons": reasons + [item.reason for item in results if item.reason],
-        "notes": reviewers.option_notes(manifest, reviewers.trusted_option_values(manifest, persona_options)),
+        "notes": reviewers.option_notes(manifest, reviewers.trusted_option_values(manifest, persona_options))
+        + repeat_notes(results),
         "chunk_results": [
             {
                 "name": Path(chunk["envelope"]).stem,
@@ -683,6 +741,7 @@ def write_failure_record(options: RunOptions, error: Exception) -> None:
         {
             "reply": review_output.clean_text(item.get("reply", ""), MAX_FAILURE_REPLY_CHARS),
             "problem": review_output.clean_text(item.get("problem", ""), MAX_PROBLEM_CHARS),
+            "repeats_removed": item.get("repeats_removed", 0),
         }
         for item in getattr(error, "attempts", [])
     ]

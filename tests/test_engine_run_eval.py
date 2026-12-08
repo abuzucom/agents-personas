@@ -268,7 +268,16 @@ class LiveRunTest(unittest.TestCase):
             with redirect_stdout(io.StringIO()) as output:
                 failures = run_eval.run_live(fixture.persona_dir, fixture.manifest, cases, call_model)
         self.assertEqual(failures, 1)
-        self.assertEqual(sorted(calls), [("prompt\n", "File", "File"), ("prompt\n", "PR", "PR")])
+        prompt = run_eval.envelope.with_review_rules("prompt\n")
+        self.assertEqual(sorted(calls), [(prompt, "File", "File"), (prompt, "PR", "PR")])
+        rules = (
+            run_eval.envelope.FENCE_RULE,
+            run_eval.envelope.FINDINGS_ONLY_RULE,
+            run_eval.envelope.DISTINCT_FINDINGS_RULE,
+        )
+        for rule in rules:
+            self.assertEqual(calls[0][0].count(rule), 1)
+        self.assertTrue(calls[0][0].startswith("prompt\n"))
         self.assertIn("1/2 response checks passed", output.getvalue())
 
     def test_extension_input_replaces_default(self):

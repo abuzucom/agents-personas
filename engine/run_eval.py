@@ -29,6 +29,10 @@ mark a case with an unstable model verdict.
 
 A --model-call target is a callable call(system_prompt, mode, case_text) -> str.
 The mode argument carries the json_mode of the mode, or the mode name.
+
+The system prompt carries the shared review rules of engine/run_review.py.
+Each reply loses its repeated finding blocks before grading. A finding
+block that refers to another block adds a failing distinct findings grade.
 """
 
 from __future__ import annotations
@@ -48,6 +52,8 @@ _ENGINE_DIR = str(Path(__file__).resolve().parent)
 if _ENGINE_DIR not in sys.path:
     sys.path.insert(0, _ENGINE_DIR)
 
+import check_review_response  # resolved through the path set above
+import envelope  # resolved through the path set above
 import persona_hooks  # resolved through the path set above
 import reviewers  # resolved through the path set above
 
@@ -297,6 +303,57 @@ def grade_response(case: dict, response: str, mode: dict, extension=None) -> lis
     return grades
 
 
+def apply_review_rules(response: str, mode: dict) -> tuple[str, list[tuple[str, bool, str]]]:
+    """Return the reply without repeated findings and a failing grade for each broken distinct findings rule.
+
+    A pull request review drops every repeated finding block and VERDICT_JSON
+    entry. It fails a reply whose finding block refers to another block or
+    repeats the fields of an earlier block under another title, and a reply
+    whose VERDICT_JSON entries do not match its blocks one to one. An eval
+    run applies the same rules, so the grades describe what a review would
+    post. A removed repeat adds a failing grade too, so an eval shows a
+    persona that loops. Reported line numbers count lines of the cleaned
+    reply. A reply that breaks no rule adds no grade.
+    """
+    rules = mode.get("finding_rules")
+    cleaned, blocks_removed, entries_removed = check_review_response.remove_repeated_findings_counted(response, rules)
+    lines = cleaned.split("\n")
+    grades = []
+    if blocks_removed or entries_removed:
+        grades.append((
+            "repeated findings",
+            False,
+            (
+                f"the engine removed {blocks_removed} repeated finding block(s) and "
+                f"{entries_removed} repeated VERDICT_JSON entries"
+            ),
+        ))
+    referring = check_review_response.back_reference_lines(lines, rules)
+    if referring:
+        grades.append((
+            "distinct findings",
+            False,
+            f"a finding block on cleaned reply line(s) {_line_list(referring)} refers to another",
+        ))
+    restated = check_review_response.restated_block_lines(lines, rules)
+    if restated:
+        grades.append((
+            "restated findings",
+            False,
+            f"the finding block on cleaned reply line(s) {_line_list(restated)} repeats an earlier one",
+        ))
+    findings = check_review_response.verdict_json_findings(lines)
+    mismatch = check_review_response.entry_count_problem(lines, findings, rules) if findings is not None else ""
+    if mismatch:
+        grades.append(("entry count", False, mismatch))
+    return cleaned, grades
+
+
+def _line_list(numbers: list[int]) -> str:
+    """Return the first report line numbers of a grade detail as a comma list."""
+    return ", ".join(str(number) for number in numbers[: check_review_response.MAX_REPORTED_LINES])
+
+
 def resolve_model_call(spec: str) -> ModelCall:
     """Return the callable a module:function spec names."""
     module_name, _, function_name = spec.partition(":")
@@ -320,14 +377,16 @@ def run_live(
     for case in cases:
         mode = manifest["modes"][case["mode"]]
         name = f"{case['mode']}/{case['name']}"
-        system_prompt = reviewers.load_prompt(persona_dir, mode["prompt"])
+        system_prompt = envelope.with_review_rules(reviewers.load_prompt(persona_dir, mode["prompt"]))
         model_input = custom_input(case, system_prompt) if custom_input else None
         if model_input is None:
             model_input = default_model_input(case, system_prompt)
         for _run in range(repeat):
-            response = model_call(system_prompt, case["prompt_mode"], model_input)
+            response, rule_grades = apply_review_rules(
+                model_call(system_prompt, case["prompt_mode"], model_input), mode
+            )
             verdicts_by_case.setdefault(name, []).append(final_verdict(response, mode))
-            for label, passed, detail in grade_response(case, response, mode, extension):
+            for label, passed, detail in grade_response(case, response, mode, extension) + rule_grades:
                 checks += 1
                 failures += 0 if passed else 1
                 print(f"  {'pass' if passed else 'FAIL'}  {name} ({label}): {detail}")

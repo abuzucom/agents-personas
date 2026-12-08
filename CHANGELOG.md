@@ -14,9 +14,90 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.9.6] (2026-12-08)
+## [1.10.0] (2026-12-08)
+
+### Added
+- Add `DISTINCT_FINDINGS_RULE` and `with_distinct_findings_rule` to
+  `engine/envelope.py`. `engine/run_review.py` appends the rule to every
+  persona prompt after the findings-only rule. The rule requires one block
+  per defect. It forbids a repeated block, one block per character, value,
+  path, or reading of one defect, and a block that refers to another
+  block. Add `tests/test_engine_distinct_findings_rule.py`.
+- Add `with_review_rules` to `engine/envelope.py`. It appends the
+  untrusted input rule, the findings-only rule, and the distinct findings
+  rule once. `engine/run_review.py` and `engine/run_eval.py` both build
+  the system prompt with it.
 
 ### Fixed
+- Drop repeated findings from every persona reply.
+  `remove_repeated_findings` in `engine/check_review_response.py` keeps
+  the first copy of each finding block and each VERDICT_JSON finding
+  entry. Indent, trailing spaces, and blank lines never make a copy
+  distinct. `engine/run_review.py` applies it to each reply before
+  validation. The result, the comment, the annotations, and the failure
+  record show each finding once. Add
+  `tests/test_engine_repeated_findings.py`.
+- Fail a reply when a finding block refers to another block. A block
+  title or a What, Why it matters, or Fix field that opens with a pointer
+  such as `Same as above`, `See above`, `As above`, `Ditto`, or `Same as
+  the previous finding` raises a `ResponseError` in every mode when
+  nothing follows the pointer, or when the rest opens with a scope word
+  and adds no new clause. `See above, but for the export path` fails.
+  `As above, the parser drops the empty part`, `Same as the previous
+  check, the guard is missing here`, and `See above in the export path,
+  the parser drops the empty part` state a new clause and pass. Text that
+  places code, such as `see above the loop`, stays allowed. The header
+  title counts with or without a ` - ` separator. A field label with no
+  text counts the next line of the block. Add
+  `tests/test_engine_finding_back_reference.py`,
+  `tests/test_engine_back_reference_scope.py`,
+  `tests/test_engine_bare_back_reference.py`, and
+  `tests/test_engine_back_reference_coverage.py`.
+- Fail a reply when a finding block repeats the What, Why it matters,
+  and Fix of an earlier block under another title. Case and inner spacing
+  never make the fields distinct. Add
+  `tests/test_engine_restated_findings.py`.
+- Keep removed repeats visible. The retry note tells the model how many
+  repeated blocks the engine removed. result.json gains a note with the
+  count. failure.json and its pull request comment count the removed
+  blocks per rejected reply. The BLOCK confirmation and the narration
+  fallback keep the count. `remove_repeated_findings_counted` returns the
+  cleaned reply with the dropped block and entry counts. Add
+  `tests/test_engine_repeat_visibility.py` and
+  `tests/test_engine_repeat_removal_edges.py`.
+- Fail a reply with finding blocks when its VERDICT_JSON entries differ
+  from the blocks in number. An extra entry posts an annotation for a
+  finding that no block states. A missing entry leaves a stated finding
+  without its annotation. A reply without finding blocks passes. Repeat
+  removal drops equal entries only until one entry per kept block
+  remains. Two findings on one file and line keep both entries. A copy
+  that differs only in inner spacing counts as a repeat. The chunk result
+  counts the repeats of every attempt. An oversized reply skips removal.
+  The size limit then reads the reply the model sent. A field
+  label that appears twice in one block joins its texts for the
+  restatement key. Add `tests/test_engine_repeat_counting.py`,
+  `tests/test_engine_back_reference_shapes.py`,
+  `tests/test_engine_repeat_review_edges.py`, and
+  `tests/test_engine_repeat_gap_cases.py`. The last file covers a
+  VERDICT_JSON line outside the tail, an oversized looping reply, the
+  repeat count of each attempt, a narrating reply that refers back, two
+  eval grade combinations, a failure record without a count, and a prompt
+  that holds two rules.
+- Grade eval replies under the shared review rules. A live
+  `engine/run_eval.py` run sends the prompt from `with_review_rules`. It
+  drops repeated finding blocks before grading. A removed repeat, a back
+  reference, a restated block, and an entry count mismatch each add a
+  failing grade. Grade details count lines of the cleaned reply. Add
+  `tests/test_engine_eval_review_rules.py` and
+  `tests/test_engine_eval_rule_grades.py`.
+- Document the rule order of `with_review_rules`. Add
+  `tests/test_engine_review_rules_prompt.py`.
+- Tighten the tests that the persona reviews flagged. Expected values are
+  literal text or computed report line numbers. Prompt tests check the
+  count and order of each rule. The engine tests load modules through
+  `tests/engine_loader.py` and patch the environment per test. Active
+  human approval covers each edit to an existing test, including the
+  expected prompt in `tests/test_engine_run_eval.py`.
 - `render` in `engine/build_bundle.py` refuses a manifest that differs
   from the persona `bundles.json`. `load_build` applies
   `require_every_tier` to every scope of that manifest. A caller cannot

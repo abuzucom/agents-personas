@@ -232,6 +232,17 @@ def fenced_text(text: str) -> list[str]:
     return [fence, text, fence]
 
 
+def repeat_removal_lines(count: object) -> list[str]:
+    """Return the comment line that states how many repeated finding blocks the engine removed.
+
+    The engine drops repeated blocks before validation. This line keeps the
+    loop visible to the person who reads the shown reply.
+    """
+    if not isinstance(count, int) or isinstance(count, bool) or count < 1:
+        return []
+    return ["", f"The engine removed {count} repeated finding block(s) from this reply before validation."]
+
+
 def failure_comment_body(failure: dict, run_url: str = "") -> str:
     """Return the comment for a mode that ended without a verdict.
 
@@ -254,6 +265,7 @@ def failure_comment_body(failure: dict, run_url: str = "") -> str:
     for index, attempt in enumerate(attempts, 1):
         lines += ["", f"### Attempt {index}", "", "Rejection reason:", ""]
         lines += fenced_text(clean_text(attempt.get("problem", ""), MAX_COMMENT_CHARS))
+        lines += repeat_removal_lines(attempt.get("repeats_removed"))
         lines += ["", "Reply:", ""]
         lines += fenced_text(clean_text(attempt.get("reply", ""), MAX_COMMENT_CHARS).strip() or "(empty reply)")
     body = "\n".join(lines)

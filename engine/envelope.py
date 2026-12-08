@@ -64,6 +64,39 @@ FINDINGS_ONLY_RULE = (
 )
 
 
+DISTINCT_FINDINGS_RULE = (
+    "Distinct findings rule: Report each defect once, in one block. A defect "
+    "is one cause in the reviewed code with one required change. Never print "
+    "a block twice. Never split one defect into several blocks that restate "
+    "it for each character, value, input, path, test case, or reading of the "
+    "same code. Write one block that names the cause and lists the affected "
+    "variants. Never manufacture a second reading of a defect that an "
+    "earlier block already reports. Every block states its own What, Why it "
+    "matters, and Fix. A block never refers to another block with words such "
+    "as Same as above, See above, or Ditto. Each VERDICT_JSON entry matches "
+    "one block. Fewer complete findings are better than many repeated ones."
+)
+
+
+def with_review_rules(system_prompt: str) -> str:
+    """Return the persona prompt with every shared review rule appended once.
+
+    The rules follow the persona prompt in this order: the untrusted input
+    rule, the findings-only rule, then the distinct findings rule. A rule the
+    prompt already holds keeps its place and is not appended again.
+    engine/run_review.py and engine/run_eval.py both send this prompt, so an
+    eval run grades a persona under the rules a pull request review applies.
+    """
+    return with_distinct_findings_rule(with_findings_only_rule(with_fence_rule(system_prompt)))
+
+
+def with_distinct_findings_rule(system_prompt: str) -> str:
+    """Return the persona prompt with the distinct findings rule appended once."""
+    if DISTINCT_FINDINGS_RULE in system_prompt:
+        return system_prompt
+    return f"{system_prompt.rstrip()}\n\n{DISTINCT_FINDINGS_RULE}\n"
+
+
 def with_findings_only_rule(system_prompt: str) -> str:
     """Return the persona prompt with the findings-only rule appended once."""
     if FINDINGS_ONLY_RULE in system_prompt:
