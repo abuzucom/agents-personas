@@ -79,6 +79,7 @@ class ApplyReviewRulesTest(unittest.TestCase):
     def test_copies_with_distinct_entries(self):
         cleaned, grades = run_eval.apply_review_rules(_reply([BLOCK, BLOCK], [ENTRY_3, ENTRY_9]), {})
         self.assertEqual(cleaned, _reply([BLOCK], [ENTRY_3, ENTRY_9]))
+        self.assertEqual(run_eval.check_review_response.finding_block_count(cleaned.split("\n"), None), 1)
         self.assertEqual(
             grades,
             [

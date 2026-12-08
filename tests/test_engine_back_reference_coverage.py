@@ -102,6 +102,8 @@ class HeaderTitleTest(unittest.TestCase):
         reply = _response([_block(header)], severity="MAJOR")
         self.assertEqual(validator.back_reference_lines(reply.split("\n"), rules), _line_numbers(reply, header))
         self.assertEqual(validator.back_reference_lines(reply.split("\n"), SEVERITY_RULES), [])
+        with self.assertRaisesRegex(validator.ResponseError, "refers to another finding"):
+            validator.validate_response(reply, "PR", rules)
 
     def test_unknown_severity_not_a_block(self):
         header = "[NOTE] gate.py:10 - Same as above"
@@ -156,6 +158,8 @@ class BlockLayoutTest(unittest.TestCase):
             validator.back_reference_lines(reply.split("\n"), SEVERITY_RULES),
             _line_numbers(reply, "    Same as above."),
         )
+        with self.assertRaisesRegex(validator.ResponseError, "refers to another finding"):
+            validator.validate_response(reply, "PR", SEVERITY_RULES)
 
     def test_empty_field_text_accepted(self):
         block = _block().replace("  What: the export skips it.", "  What:")

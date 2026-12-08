@@ -76,8 +76,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   The size limit then reads the reply the model sent. A field
   label that appears twice in one block joins its texts for the
   restatement key. Add `tests/test_engine_repeat_counting.py`,
-  `tests/test_engine_back_reference_shapes.py`, and
-  `tests/test_engine_repeat_review_edges.py`.
+  `tests/test_engine_back_reference_shapes.py`,
+  `tests/test_engine_repeat_review_edges.py`, and
+  `tests/test_engine_repeat_gap_cases.py`. The last file covers a
+  VERDICT_JSON line outside the tail, an oversized looping reply, the
+  repeat count of each attempt, a narrating reply that refers back, two
+  eval grade combinations, a failure record without a count, and a prompt
+  that holds two rules.
 - Grade eval replies under the shared review rules. A live
   `engine/run_eval.py` run sends the prompt from `with_review_rules`. It
   drops repeated finding blocks before grading. A removed repeat, a back

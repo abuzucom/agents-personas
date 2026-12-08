@@ -60,6 +60,7 @@ class RepeatReviewEdgeTest(unittest.TestCase):
         cleaned = validator.remove_repeated_findings_counted(reply, SEVERITY_RULES)
         self.assertEqual(cleaned, (reply, 0, 0))
         self.assertEqual(cleaned.response.count("[HIGH] parser.py:4"), 2)
+        self.assertEqual(validator.finding_block_count(cleaned.response.split("\n"), SEVERITY_RULES), 2)
         with self.assertRaisesRegex(validator.ResponseError, "repeats the What, Why it matters, and Fix"):
             validator.validate_response(cleaned.response, "PR", SEVERITY_RULES)
 

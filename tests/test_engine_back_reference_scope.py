@@ -88,7 +88,7 @@ class BackReferenceScopeTest(unittest.TestCase):
         self.assert_accepted(reply)
         _verdict, payload = validator.validate_response(reply, "PR", SEVERITY_RULES)
         self.assertEqual(len(payload["findings"]), 1)
-        self.assertIn(f"  What: {FIELDS['What:']}", reply.split("\n"))
+        self.assertEqual(validator.finding_block_count(reply.split("\n"), SEVERITY_RULES), 1)
         self.assert_rejected(_response([_block(what=continuation)]))
 
 

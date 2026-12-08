@@ -61,6 +61,9 @@ class EntryBudgetTest(unittest.TestCase):
         reply = _reply([FIRST, SAME_LINE, FIRST], [ENTRY, ENTRY, ENTRY])
         cleaned = validator.remove_repeated_findings_counted(reply, SEVERITY_RULES)
         self.assertEqual(cleaned, (_reply([FIRST, SAME_LINE], [ENTRY, ENTRY]), 1, 1))
+        lines = cleaned.response.split("\n")
+        self.assertEqual(validator.finding_block_count(lines, SEVERITY_RULES), 2)
+        self.assertEqual(len(validator.verdict_json_findings(lines)), 2)
 
     def test_blockless_reply_drops_every_copy(self):
         payload = {"mode": "PR", "verdict": "NEEDS-HUMAN", "findings": [ENTRY, ENTRY, ENTRY]}
@@ -124,6 +127,8 @@ class HeaderTitleDigitTest(unittest.TestCase):
         self.assertEqual(
             validator.back_reference_lines(lines, SEVERITY_RULES), [lines.index("  What: Same as above.") + 1]
         )
+        with self.assertRaisesRegex(validator.ResponseError, "refers to another finding"):
+            validator.validate_response(reply, "PR", SEVERITY_RULES)
         titled = _reply([FIRST, "[HIGH] gate.py:10 2 Same as above"], [ENTRY, ENTRY]).split("\n")
         self.assertEqual(validator.back_reference_lines(titled, SEVERITY_RULES), [])
 

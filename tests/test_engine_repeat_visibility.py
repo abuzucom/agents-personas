@@ -81,6 +81,9 @@ class RepeatVisibilityTest(unittest.TestCase):
         self.assertEqual(len(prompts), 2)
         self.assertTrue(prompts[1].endswith(f"{REPEAT_NOTE_ONE}\n"))
         self.assertIn("refers to another finding", prompts[1])
+        cleaned = run_review.check_review_response.remove_repeated_findings(looping)
+        referring_line = cleaned.split("\n").index("  What: Same as above.") + 1
+        self.assertIn(f"a finding block on report line(s) {referring_line} refers to another finding", prompts[1])
         self.assertNotIn("more than once", prompts[0])
         note = "The engine removed 1 repeated finding block(s) from the model replies before validation."
         self.assertEqual(result["notes"], [note])
@@ -110,6 +113,7 @@ class RepeatVisibilityTest(unittest.TestCase):
         self.assertEqual([item["repeats_removed"] for item in attempts], [1, 1])
         self.assertTrue(all("refers to another finding" in item["problem"] for item in attempts))
         self.assertTrue(all(item["reply"].count("[HIGH] app.py:1 - The value is never read") == 1 for item in attempts))
+        self.assertTrue(all(item["reply"].count(REFERRING_BLOCK) == 1 for item in attempts))
         error = run_review.ReviewError("invalid response after one retry", attempts)
         run_review.write_failure_record(self.options(), error)
         record = json.loads((self.out / "failure.json").read_text(encoding="utf-8"))
@@ -124,6 +128,10 @@ class RepeatVisibilityTest(unittest.TestCase):
         problem = "VERDICT_JSON holds 2 entries for 1 finding block(s). Keep one VERDICT_JSON entry per block"
         self.assertEqual([item["problem"] for item in attempts], [problem, problem])
         self.assertEqual([item["repeats_removed"] for item in attempts], [1, 1])
+        for item in attempts:
+            lines = item["reply"].split("\n")
+            self.assertEqual(run_review.check_review_response.finding_block_count(lines, None), 1)
+            self.assertEqual(len(run_review.check_review_response.verdict_json_findings(lines)), 2)
 
     def test_extra_entry_without_repeat_rejected(self):
         reply = _blocks_reply([OWN_BLOCK], [FINDING, OTHER_FINDING])
@@ -138,6 +146,10 @@ class RepeatVisibilityTest(unittest.TestCase):
         problem = "VERDICT_JSON holds 1 entries for 2 finding block(s). Keep one VERDICT_JSON entry per block"
         self.assertEqual([item["problem"] for item in attempts], [problem, problem])
         self.assertEqual([item["repeats_removed"] for item in attempts], [0, 0])
+        for item in attempts:
+            lines = item["reply"].split("\n")
+            self.assertEqual(run_review.check_review_response.finding_block_count(lines, None), 2)
+            self.assertEqual(len(run_review.check_review_response.verdict_json_findings(lines)), 1)
 
     def test_equal_entries_after_removal_accepted(self):
         self.script(_blocks_reply([OWN_BLOCK, OWN_BLOCK], [FINDING]))
