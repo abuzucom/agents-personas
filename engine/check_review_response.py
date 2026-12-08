@@ -127,6 +127,25 @@ MODE_LINE_PATTERN = re.compile(r"^(?:\*\*Mode:\*\*|Mode:)[ \t]*(\S+)[ \t]*$")
 COVERAGE_LABELS = ("Scope:", "Unseen:")
 
 
+# A finding block states its own defect. A block line that points back at
+# another block, such as "What: Same as above.", repeats a finding under a
+# new title and states nothing alone. Only lines inside a finding block
+# count, so a summary line outside every block stays allowed. Each
+# alternative names fixed words, so the pattern cannot backtrack across the
+# line. Words that place code, such as "line 8 above the loop", match no
+# alternative.
+_EARLIER_BLOCK = r"(?:above|before|(?:the|that)\s+(?:above|previous|prior|preceding|last|first|earlier|other)\b)"
+_FINDING_NOUN = r"(?:issue|defect|problem|finding|gap|case|check|fix)"
+BACK_REFERENCE_PATTERN = re.compile(
+    r"\b(?:"
+    rf"(?:same|identical)(?:\s+{_FINDING_NOUN})?\s+(?:as|to)\s+{_EARLIER_BLOCK}"
+    r"|(?:same|identical)\s+(?:as|to)\s+(?:the|that)\s+(?:finding|block|one|issue)\s+above"
+    r"|see\s+above|as\s+above|ditto"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
 class ResponseError(ValueError):
     """Report a response-contract failure."""
 
@@ -270,6 +289,95 @@ def block_field_problems(lines: list[str], rules: dict[str, Any] | None) -> list
     return problems
 
 
+def back_reference_lines(lines: list[str], rules: dict[str, Any] | None) -> list[int]:
+    """Return report line numbers inside a finding block that refer to another block."""
+    header = _finding_header_pattern(tuple((rules or {}).get("severities") or DEFAULT_BLOCK_SEVERITIES))
+    report = _report_lines(lines)
+    numbers: list[int] = []
+    index = 0
+    while index < len(report):
+        if not header.match(report[index]):
+            index += 1
+            continue
+        end = _block_end(report, index + 1, header)
+        numbers += [number + 1 for number in range(index, end) if BACK_REFERENCE_PATTERN.search(report[number])]
+        index = end
+    return numbers
+
+
+def _block_key(block: list[str]) -> tuple[str, ...]:
+    """Return the comparison key of one finding block.
+
+    Indent, trailing spaces, and blank lines differ between copies that a
+    looping model prints. They never change what a finding states.
+    """
+    return tuple(line.strip() for line in block if line.strip())
+
+
+def _unique_report(report: list[str], header: re.Pattern[str]) -> list[str]:
+    """Return the report lines with the first copy of each finding block only."""
+    kept: list[str] = []
+    seen: set[tuple[str, ...]] = set()
+    index = 0
+    while index < len(report):
+        if not header.match(report[index]):
+            kept.append(report[index])
+            index += 1
+            continue
+        end = _block_end(report, index + 1, header)
+        key = _block_key(report[index:end])
+        if key not in seen:
+            seen.add(key)
+            kept.extend(report[index:end])
+        index = end
+    return kept
+
+
+def _unique_json_line(line: str) -> str:
+    """Return a VERDICT_JSON line with the first copy of each finding entry only.
+
+    A line that is not a JSON object with a findings list stays unchanged. The
+    validator reports that problem. A line without a repeated entry also stays
+    unchanged, so the engine rewrites model text only to drop a repeat.
+    """
+    try:
+        payload = json.loads(line[len(VERDICT_JSON_PREFIX) :].lstrip())
+    except json.JSONDecodeError:
+        return line
+    if not isinstance(payload, dict) or not isinstance(payload.get("findings"), list):
+        return line
+    unique: list[Any] = []
+    seen: set[str] = set()
+    for finding in payload["findings"]:
+        key = json.dumps(finding, sort_keys=True)
+        if key not in seen:
+            seen.add(key)
+            unique.append(finding)
+    if len(unique) == len(payload["findings"]):
+        return line
+    return VERDICT_JSON_PREFIX + " " + json.dumps({**payload, "findings": unique})
+
+
+def remove_repeated_findings(response: str, rules: dict[str, Any] | None = None) -> str:
+    """Return the response without a finding block or VERDICT_JSON entry that repeats an earlier one.
+
+    A review model can loop and print one finding many times. Every persona
+    reply passes through this step before validation, so no comment, check
+    annotation, or failure record shows a repeated finding. The first copy
+    keeps its place. Text outside finding blocks stays unchanged. A reply
+    without a VERDICT line, such as one cut off mid-loop, loses its repeats
+    too.
+    """
+    lines = response.split("\n")
+    header = _finding_header_pattern(tuple((rules or {}).get("severities") or DEFAULT_BLOCK_SEVERITIES))
+    report = _report_lines(lines)
+    tail = lines[len(report) :]
+    json_indexes = [index for index, line in enumerate(tail) if line.startswith(VERDICT_JSON_PREFIX)]
+    if json_indexes:
+        tail[json_indexes[-1]] = _unique_json_line(tail[json_indexes[-1]])
+    return "\n".join(_unique_report(report, header) + tail)
+
+
 def coverage_problem(lines: list[str], expected_mode: str | None = None) -> str:
     """Return why the report opening breaks the coverage contract, or an empty string."""
     opening = [line.strip() for line in lines if line.strip()][: len(COVERAGE_LABELS) + 1]
@@ -351,7 +459,8 @@ def validate_response(
     every caller. allow_narration never relaxes that rule, so the
     narration fallback cannot post a finding with no required fix.
     Every finding block must carry each REQUIRED_BLOCK_FIELDS label under
-    the same rule.
+    the same rule. No finding block may refer to another block in place of
+    its own statement under the same rule.
     """
     if len(response.encode("utf-8")) > RESPONSE_LIMIT:
         raise ResponseError("response exceeds the configured limit")
@@ -382,6 +491,14 @@ def validate_response(
             f"finding blocks lack required fields: {'; '.join(incomplete[:5])}. "
             f"Every finding states {', '.join(REQUIRED_BLOCK_FIELDS)} with a defect and a required fix. "
             "Remove a block that reports no defect and its VERDICT_JSON entry, or add the missing fields"
+        )
+    referring = back_reference_lines(lines, finding_rules)
+    if referring:
+        numbers = ", ".join(str(number) for number in referring[:5])
+        raise ResponseError(
+            f"a finding block on report line(s) {numbers} refers to another finding instead of stating its own. "
+            "Report each defect once. Merge blocks that restate one defect into one block that lists the "
+            "variants, and keep one VERDICT_JSON entry per block"
         )
     narration = [] if allow_narration else process_narration_lines(response)
     if narration:

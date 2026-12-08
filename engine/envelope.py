@@ -64,6 +64,27 @@ FINDINGS_ONLY_RULE = (
 )
 
 
+DISTINCT_FINDINGS_RULE = (
+    "Distinct findings rule: Report each defect once, in one block. A defect "
+    "is one cause in the reviewed code with one required change. Never print "
+    "a block twice. Never split one defect into several blocks that restate "
+    "it for each character, value, input, path, test case, or reading of the "
+    "same code. Write one block that names the cause and lists the affected "
+    "variants. Never manufacture a second reading of a defect that an "
+    "earlier block already reports. Every block states its own What, Why it "
+    "matters, and Fix. A block never refers to another block with words such "
+    "as Same as above, See above, or Ditto. Each VERDICT_JSON entry matches "
+    "one block. Fewer complete findings are better than many repeated ones."
+)
+
+
+def with_distinct_findings_rule(system_prompt: str) -> str:
+    """Return the persona prompt with the distinct findings rule appended once."""
+    if DISTINCT_FINDINGS_RULE in system_prompt:
+        return system_prompt
+    return f"{system_prompt.rstrip()}\n\n{DISTINCT_FINDINGS_RULE}\n"
+
+
 def with_findings_only_rule(system_prompt: str) -> str:
     """Return the persona prompt with the findings-only rule appended once."""
     if FINDINGS_ONLY_RULE in system_prompt:

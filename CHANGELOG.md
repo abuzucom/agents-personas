@@ -14,6 +14,30 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.0] (2026-12-08)
+
+### Added
+- Add `DISTINCT_FINDINGS_RULE` and `with_distinct_findings_rule` to
+  `engine/envelope.py`. `engine/run_review.py` appends the rule to every
+  persona prompt after the findings-only rule. The rule requires one block
+  per defect. It forbids a repeated block, one block per character, value,
+  path, or reading of one defect, and a block that refers to another
+  block. Add `tests/test_engine_distinct_findings_rule.py`.
+
+### Fixed
+- Drop repeated findings from every persona reply.
+  `remove_repeated_findings` in `engine/check_review_response.py` keeps
+  the first copy of each finding block and each VERDICT_JSON finding
+  entry. Indent, trailing spaces, and blank lines never make a copy
+  distinct. `engine/run_review.py` applies it to each reply before
+  validation. The result, the comment, the annotations, and the failure
+  record show each finding once. Add
+  `tests/test_engine_repeated_findings.py`.
+- Fail a reply whose finding block refers to another block. A line such
+  as `What: Same as above.` inside a finding block raises a
+  `ResponseError` in every mode. The engine retry asks for one block per
+  defect. Add `tests/test_engine_finding_back_reference.py`.
+
 ## [1.8.7] (2026-12-07)
 
 ### Fixed

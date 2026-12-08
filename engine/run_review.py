@@ -2,7 +2,8 @@
 """Review one pull request mode end to end and write result.json.
 
 The runner builds the fenced envelopes, calls the model once per chunk, and
-validates each reply. An invalid reply gets one retry with a validation note
+validates each reply. Each reply first loses every repeated finding block and
+VERDICT_JSON entry, so no record shows one finding twice. An invalid reply gets one retry with a validation note
 in the system prompt. A second invalid reply fails the run without a
 verdict. The workflow then concludes the check neutral with a warning. It
 never reports success without a verdict. An adapter capacity exit records
@@ -324,9 +325,10 @@ def review_chunk(
         if completed.returncode:
             diagnostics = review_output.clean_text(completed.stderr.strip(), MAX_PROBLEM_CHARS)
             raise ReviewError(f"model command failed with exit code {completed.returncode}: {diagnostics}")
+        response = check_review_response.remove_repeated_findings(completed.stdout, finding_rules)
         try:
             verdict, payload = validate_reply(
-                completed.stdout,
+                response,
                 case_path,
                 json_mode,
                 finding_rules,
@@ -336,12 +338,12 @@ def review_chunk(
             )
         except check_review_response.ResponseError as error:
             problem = str(error)[:MAX_PROBLEM_CHARS]
-            attempts.append({"reply": completed.stdout, "problem": problem})
+            attempts.append({"reply": response, "problem": problem})
             note = "\n\n" + RETRY_NOTE.format(problem=problem) + "\n"
             if isinstance(error, check_review_response.NarrationError):
-                narrated = (completed.stdout, usage_path)
+                narrated = (response, usage_path)
             continue
-        return ChunkResult(verdict, payload["findings"], completed.stdout, read_usage(usage_path))
+        return ChunkResult(verdict, payload["findings"], response, read_usage(usage_path))
     if narrated is not None:
         return narration_fallback(
             narrated, case_path, json_mode, finding_rules, persona_dir, problem, attempts, ignore_paths
@@ -631,7 +633,9 @@ def run_mode(options: RunOptions) -> dict:
     if options.stage == "build":
         return {"stage": "build", "chunks": len(case["chunks"]), "unreviewed": case["unreviewed"]}
     prompt_text = reviewers.load_prompt(persona_dir, entry["prompt"])
-    system_prompt = envelope.with_findings_only_rule(envelope.with_fence_rule(prompt_text))
+    system_prompt = envelope.with_distinct_findings_rule(
+        envelope.with_findings_only_rule(envelope.with_fence_rule(prompt_text))
+    )
     case_dir = options.out_dir / "case" / "envelopes"
     results = [
         review_confirmed_chunk(options, system_prompt, case_dir / chunk["envelope"], entry, persona_dir)
