@@ -88,6 +88,12 @@ def load_options(root: pathlib.Path) -> dict:
     except OSError as error:
         # Reading a directory raises IsADirectoryError on POSIX and
         # PermissionError on Windows. is_dir() names the cause on both.
+        # is_dir() follows a link. is_symlink() runs first so the message
+        # names the link the operator must replace.
+        if path.is_symlink() and path.is_dir():
+            raise BundleError(
+                f"{OPTIONS_FILENAME}: is a symlink to a directory. Replace the link with a file or remove it."
+            )
         if path.is_dir():
             raise BundleError(f"{OPTIONS_FILENAME}: is a directory. Replace it with a file or remove it.")
         raise BundleError(f"{OPTIONS_FILENAME}: cannot read ({error}). Restore the file or remove it.")
@@ -118,8 +124,10 @@ def _check_scope_tiers(scope: str, tiers: dict) -> None:
         )
 
 
-# Only load_build passes this token. render refuses a Build without it, so
-# header options cannot come from anywhere but bundle_options.json.
+# Only load_build passes this token. render refuses a Build without it. The
+# token stops a caller from building header options by mistake. It is not a
+# security boundary. Code in the same process can read the token or patch
+# this module.
 _LOADER_TOKEN = object()
 
 
@@ -179,17 +187,24 @@ def _load_manifest_file(root: pathlib.Path) -> dict:
     return manifest
 
 
+def _check_scope_name(scope: str) -> None:
+    """Raise when a scope name holds a control character.
+
+    The scope name lands in the header and the output file name. A control
+    character would break the header layout.
+    """
+    if _has_control_character(scope):
+        raise BundleError(
+            f"{MANIFEST_FILENAME}: scope {scope!r} contains a control character. Use printable characters only."
+        )
+
+
 def _check_manifest_shape(manifest: object) -> None:
     """Raise unless the manifest maps printable scope names to known tiers and source lists."""
     if not isinstance(manifest, dict) or not manifest:
         raise BundleError(f"{MANIFEST_FILENAME}: expected a non-empty object mapping scope to tiers.")
     for scope, tiers in manifest.items():
-        # The scope name lands in the header and the output file name. A
-        # control character would break the header layout.
-        if _has_control_character(scope):
-            raise BundleError(
-                f"{MANIFEST_FILENAME}: scope {scope!r} contains a control character. Use printable characters only."
-            )
+        _check_scope_name(scope)
         if not isinstance(tiers, dict) or not tiers:
             raise BundleError(f"{MANIFEST_FILENAME}: scope '{scope}' must map at least one tier to a source list.")
         unknown = [tier for tier in tiers if tier not in TIERS]
@@ -279,6 +294,9 @@ def output_path(root: pathlib.Path, scope: str, tier: str) -> pathlib.Path:
 
 def _option_lines(scope: str, options: types.MappingProxyType) -> str:
     """Return the optional header paragraphs between the title and the builder line."""
+    # The manifest checks already refuse such a scope. This check keeps the
+    # header safe if a later caller reaches it by another path.
+    _check_scope_name(scope)
     paragraphs = []
     if options.get("declare_scope"):
         paragraphs.append(f"DECLARED_SCOPE: {scope}\n\n")

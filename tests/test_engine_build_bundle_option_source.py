@@ -18,6 +18,7 @@ import stat
 import tempfile
 import unittest
 from pathlib import Path
+import types
 from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -53,6 +54,7 @@ BUILDER_LINES = (
     "Each `Detail:` pointer resolves to a repository path outside this file.\n\n"
 )
 PLAIN_STANDARD_HEADER = "# Persona audit bundle: eu (standard tier)\n\n" + BUILDER_LINES + BODY
+NEW_A_BUNDLE = "# Persona audit bundle: a (standard tier)\n\n" + BUILDER_LINES + BODY
 
 
 def _load_builder():
@@ -134,6 +136,7 @@ class OptionSourceTest(unittest.TestCase):
             build = builder.load_build(_make_persona(Path(temp), BOTH_TIERS, REQUIRE_TIERS))
         with self.assertRaises(TypeError):
             build.options["require_every_tier"] = False
+        self.assertEqual(dict(build.options), REQUIRE_TIERS)
 
     def test_load_build_returns_file_contents(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -280,6 +283,23 @@ class OptionFlagTest(unittest.TestCase):
         expected = "# Persona audit bundle: eu (standard tier)\n\nDECLARED_SCOPE: eu\n\n" + BUILDER_LINES + BODY
         self.assertEqual(text, expected)
 
+    def test_declare_scope_names_each_scope(self):
+        manifest = {"eu": STANDARD_ONLY, "uk": STANDARD_ONLY}
+        with tempfile.TemporaryDirectory() as temp:
+            root = _make_persona(Path(temp), manifest, {"declare_scope": True})
+            text = builder.render(root, "uk", "standard", manifest)
+        expected = "# Persona audit bundle: uk (standard tier)\n\nDECLARED_SCOPE: uk\n\n" + BUILDER_LINES + BODY
+        self.assertEqual(text, expected)
+
+    def test_header_refuses_control_scope(self):
+        options = types.MappingProxyType({"declare_scope": True})
+        with self.assertRaises(builder.BundleError) as caught:
+            builder._option_lines("e\nu", options)
+        self.assertEqual(
+            str(caught.exception),
+            "bundles.json: scope 'e\\nu' contains a control character. Use printable characters only.",
+        )
+
 
 class OptionsFileReadTest(unittest.TestCase):
     """An options path that cannot be read fails with a recovery action."""
@@ -310,6 +330,39 @@ class OptionsFileReadTest(unittest.TestCase):
             self.assert_refused(
                 root, "bundle_options.json: is a broken symlink. Restore the target or remove the link."
             )
+
+    def test_options_directory_link_refused(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = _make_persona(Path(temp), BOTH_TIERS)
+            (root / "options-dir").mkdir()
+            (root / "bundle_options.json").symlink_to(root / "options-dir")
+            self.assert_refused(
+                root, "bundle_options.json: is a symlink to a directory. Replace the link with a file or remove it."
+            )
+
+    def test_unreadable_options_are_refused(self):
+        real_read_text = Path.read_text
+
+        def deny_options(path, *arguments, **keywords):
+            # This raises the error a blocked read gives. Mode bits do not
+            # block a read by root.
+            if path.name == "bundle_options.json":
+                raise PermissionError(errno.EACCES, "Permission denied")
+            return real_read_text(path, *arguments, **keywords)
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = _make_persona(Path(temp), BOTH_TIERS, REQUIRE_TIERS)
+            with mock.patch.object(Path, "read_text", autospec=True, side_effect=deny_options):
+                self.assert_refused(
+                    root,
+                    "bundle_options.json: cannot read ([Errno 13] Permission denied). Restore the file or remove it.",
+                )
+
+    def test_later_line_json_error(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = _make_persona(Path(temp), BOTH_TIERS)
+            (root / "bundle_options.json").write_text('{\n  "declare_scope": true,\n  bad\n}\n', encoding="utf-8")
+            self.assert_refused(root, "bundle_options.json: invalid JSON at line 3. Correct the syntax.")
 
     def test_null_options_are_refused(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -406,8 +459,20 @@ class BuildWriteTest(unittest.TestCase):
             full_disk = OSError(errno.ENOSPC, "No space left on device")
             with mock.patch.object(builder, "_write_atomically", side_effect=full_disk):
                 exit_code, stderr = _run_main(root)
-        self.assertEqual(exit_code, 1)
+            # The failed restore leaves the new bundle text in a.md.
+            first = (root / "bundles" / "a.md").read_text(encoding="utf-8")
+        self.assertEqual((exit_code, first), (1, NEW_A_BUNDLE))
         self.assertRegex(stderr, RESTORE_ERROR_PATTERN)
+
+    def test_main_reports_os_error(self):
+        denied = PermissionError(errno.EACCES, "Permission denied")
+        with tempfile.TemporaryDirectory() as temp:
+            root = _make_persona(Path(temp), BOTH_TIERS)
+            with mock.patch.object(builder, "_process", side_effect=denied):
+                exit_code, stderr = _run_main(root)
+        self.assertEqual(
+            (exit_code, stderr), (1, "error: [Errno 13] Permission denied. Check the persona directory and rebuild.\n")
+        )
 
     def test_bundles_file_fails_cleanly(self):
         with tempfile.TemporaryDirectory() as temp:

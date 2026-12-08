@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.9.5] (2026-12-08)
+## [1.9.6] (2026-12-08)
 
 ### Fixed
 - `render` in `engine/build_bundle.py` refuses a manifest that differs
@@ -74,6 +74,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   build that deletes the bundle it created, and a failed stage that
   removes the files already staged. The `TypeError` tests match the
   rejected `options` keyword in place of the full interpreter wording.
+- A `bundle_options.json` symlink to a directory fails with a message
+  that names the link. The header refuses a scope name with a control
+  character on its own, in addition to the manifest check. A comment on
+  the loader token states that the token guards against mistakes and is
+  no security boundary.
+- New tests cover the `OSError` branch of `main`, an unreadable options
+  file, an invalid JSON error after line 1, and the `DECLARED_SCOPE`
+  line of a second scope. The failed-restore test asserts the bundle
+  text the failure leaves. The read-only options test asserts that the
+  value survives the refused write.
 
 ## [1.9.0] (2026-12-07)
 
