@@ -13,8 +13,9 @@ repository.
 | `docs/scope-boundary.md` | `docs/scope-boundary.md` | none |
 | `docs/legal-disclaimer.md` | `docs/legal-disclaimer.md` | none |
 | `bundles.json` | `bundles.json` | none |
-| `bundles/*.md` | `bundles/*.md` | rebuilt from the edited `AUDIT.md` |
-| `scripts/build_bundle.py` | `scripts/build_bundle.py` | temp file in a context manager, two type annotations, ruff format, `output_path` refuses a symlinked or escaping `bundles/` |
+| `bundles/*.md` | `bundles/*.md` | rebuilt from the edited `AUDIT.md`. Each header names `engine/build_bundle.py` as its builder. |
+| removed | `scripts/build_bundle.py` | The shared `engine/build_bundle.py` replaces the persona copy. The output containment check lives in the shared builder. |
+| `bundle_options.json` | added here | New. It keeps the `DECLARED_SCOPE` line, the disclaimer, and the two-tier rule of the source builder. |
 | `scripts/check_regime_refs.py` | `scripts/check_regime_refs.py` | ruff format, two dict annotations, a named sort key for mypy |
 | `eval/cases/privacy/<case>/` | `eval/cases/<case>/` with mode `PR` | none |
 | `eval/cases/file/<case>/` | `eval/cases/<case>/` with mode `File` | none |
@@ -78,8 +79,10 @@ them in the review prompt.
 `tests/test_havel_check_regime_refs.py`, and
 `tests/test_havel_reference_graph.py` come from `tests/test_bundles.py`,
 `tests/test_build_bundle.py`, `tests/test_check_regime_refs.py`, and
-`tests/test_reference_graph.py`. Each file points `REPO_ROOT` at this
-directory and takes the ruff format layout.
+`tests/test_reference_graph.py`. Each file takes the ruff format layout.
+The two bundle test files load `engine/build_bundle.py` and pin the
+literal disclaimer. Each asserts that `bundle_options.json` holds that
+literal. The other two point `REPO_ROOT` at this directory.
 
 `engine/run_eval.py` replaces the standalone `eval/run_eval.py`. The engine
 grades the verdict line and the `VERDICT_JSON` companion.

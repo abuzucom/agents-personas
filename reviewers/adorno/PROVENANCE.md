@@ -10,8 +10,8 @@ repository.
 | `README.md` | `README.md` | adapted to the engine: persona substance kept, the old install, CI, versioning, and contributing sections replaced with the wrapper and the root README |
 | `docs/checks/` | `docs/checks/` | none |
 | `bundles.json` | `bundles.json` | none |
-| `bundles/ui-full.md` | `bundles/ui-full.md` | none |
-| `scripts/build_bundle.py` | `scripts/build_bundle.py` | temp file in a context manager, two type annotations, ruff format, `output_path` refuses a symlinked or escaping `bundles/` |
+| `bundles/ui-full.md` | `bundles/ui-full.md` | the header names `engine/build_bundle.py` as its builder |
+| removed | `scripts/build_bundle.py` | the shared `engine/build_bundle.py` replaces the persona copy. The output containment check lives in the shared builder. |
 | `eval/cases/ui/<case>/` | `eval/cases/<case>/` with mode `PR` | none |
 | `eval/cases/file/<case>/` | `eval/cases/<case>/` with mode `File` | none |
 | `eval/cases/piece/<case>/` | `eval/cases/<case>/` with mode `Piece` | none |
@@ -27,8 +27,9 @@ Every mode loads `bundles/ui-full.md`. The bundle joins `AUDIT.md` and every
 `docs/checks/` file. `tests/test_adorno_bundles.py` rebuilds the bundle from
 `bundles.json` and requires a byte-for-byte match.
 `tests/test_adorno_build_bundle.py` covers the builder. The two test files
-come from `tests/test_bundles.py` and `tests/test_build_bundle.py`. Each
-file points `REPO_ROOT` at this directory and takes the ruff format layout.
+come from `tests/test_bundles.py` and `tests/test_build_bundle.py`. Both
+files load `engine/build_bundle.py` and take the ruff format layout.
+`tests/test_adorno_bundles.py` points `REPO_ROOT` at this directory.
 `tests/test_adorno_build_bundle_paths.py` is new. It covers the output
 containment check. The source builder lacks that check.
 
