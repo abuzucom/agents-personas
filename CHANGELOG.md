@@ -14,6 +14,31 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.3] (2026-12-11)
+
+### Fixed
+- `reviewers/havel/scripts/check_regime_refs.py` compares the Last reviewed
+  date against the UTC date. The host-zone date made the future-date
+  failure depend on the machine. `main` accepts an injected `today`. Add
+  `tests/test_havel_regime_utc_date.py`.
+- `scripts/report_adoption_status.py` parses the whole token expiry header
+  and converts it to the UTC date. An unreadable header value produces a
+  warning instead of a silent drop. Add
+  `tests/test_adoption_expiry_parsing.py`.
+- Remove a controlled-vocabulary phrase from the
+  `tests/test_adoption_expiry_parsing.py` docstring.
+- `parse_expiry` in `scripts/report_adoption_status.py` returns an aware
+  instant or None. A format without an offset or a label zone parses to
+  None. The unreadable expiry warning keeps printable ASCII only and names
+  `ADOPTION_REPORT_TOKEN`. Add `tests/test_adoption_expiry_contract.py`.
+- Assert the failure text, warning text, and content digest in
+  `tests/test_havel_regime_utc_date.py`,
+  `tests/test_adoption_expiry_parsing.py`, and
+  `tests/test_sync_content_state.py`.
+- `scripts/sync.py` adds a SHA-256 content digest to the file state that
+  guards the atomic copy. Size and mtime alone missed an equal-size rewrite
+  inside one mtime tick. Add `tests/test_sync_content_state.py`.
+
 ## [1.10.0] (2026-12-08)
 
 ### Added
