@@ -27,7 +27,9 @@ TOKEN_VARIABLE = "ADOPTION_REPORT_TOKEN"
 EXPIRY_HEADER = "github-authentication-token-expiration"
 # GitHub sends the expiry as a UTC-labeled instant. The numeric offset form
 # covers a header that carries an offset in place of the label. Each pair
-# holds a format and the zone its literal label names.
+# holds a format and the zone its literal label names. The zone applies only
+# when the parsed value has no offset. A format without an offset or a label
+# zone parses to None. parse_expiry returns no naive value.
 EXPIRY_FORMATS = (
     ("%Y-%m-%d %H:%M:%S UTC", datetime.timezone.utc),
     ("%Y-%m-%d %H:%M:%S %z", None),
@@ -372,13 +374,26 @@ def build_delta(previous_rows: list, rows: list) -> list:
 
 def parse_expiry(expiry: str) -> datetime.datetime | None:
     """Return the aware expiry instant, or None when no known format fits."""
-    for expiry_format, zone in EXPIRY_FORMATS:
+    for expiry_format, label_zone in EXPIRY_FORMATS:
         try:
             parsed = datetime.datetime.strptime(expiry, expiry_format)
         except ValueError:
             continue
-        return parsed.replace(tzinfo=zone) if zone else parsed
+        if parsed.tzinfo is not None:
+            return parsed
+        if label_zone is not None:
+            return parsed.replace(tzinfo=label_zone)
     return None
+
+
+def printable_header_text(value: str) -> str:
+    """Return header text reduced to printable ASCII on one line.
+
+    The value comes from an HTTP response and reaches a Markdown report.
+    Control characters such as terminal escapes must not pass.
+    """
+    kept = "".join(character for character in value if " " <= character <= "~")
+    return " ".join(kept.split())[:EXPIRY_DISPLAY_LENGTH]
 
 
 def describe_expiry(expiry: str | None, today: datetime.date) -> str | None:
@@ -391,9 +406,10 @@ def describe_expiry(expiry: str | None, today: datetime.date) -> str | None:
         return None
     expires_at = parse_expiry(expiry.strip())
     if expires_at is None:
-        shown = " ".join(expiry.split())[:EXPIRY_DISPLAY_LENGTH]
-        return (f"The report cannot read the token expiry header value "
-                f"'{shown}'. Check the token expiry date by hand.")
+        shown = printable_header_text(expiry)
+        value_text = f" '{shown}'" if shown else ""
+        return (f"The report cannot read the token expiry header value"
+                f"{value_text}. Check the {TOKEN_VARIABLE} expiry date by hand.")
     expires_on = expires_at.astimezone(datetime.timezone.utc).date()
     remaining = (expires_on - today).days
     if remaining >= EXPIRY_WARNING_DAYS:

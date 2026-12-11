@@ -40,6 +40,8 @@ class DescribeExpiryTest(unittest.TestCase):
     def test_unparsed_expiry_warns(self):
         warning = report.describe_expiry(UNPARSED_EXPIRY, REPORT_DATE)
         self.assertIn(UNPARSED_EXPIRY, warning)
+        self.assertIn("cannot read", warning)
+        self.assertIn("by hand", warning)
 
     def test_unparsed_expiry_stays_single_line(self):
         warning = report.describe_expiry(MULTILINE_EXPIRY, REPORT_DATE)

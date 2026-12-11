@@ -5,7 +5,9 @@ A host-zone date makes the future-date failure depend on the machine. These
 tests pin the UTC conversion and the injected date that main accepts.
 """
 
+import contextlib
 import datetime
+import io
 import os
 import sys
 import unittest
@@ -48,7 +50,12 @@ class InjectedDateTest(unittest.TestCase):
         self.assertEqual(self._run(REVIEW_DATE), 0)
 
     def test_review_date_tomorrow_fails(self):
-        self.assertEqual(self._run(DAY_BEFORE_REVIEW), FAILURE_EXIT)
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            status = self._run(DAY_BEFORE_REVIEW)
+        self.assertEqual(status, FAILURE_EXIT)
+        self.assertIn(f"gdpr.md: Last reviewed value {REVIEW_DATE}", errors.getvalue())
+        self.assertIn(f"falls after the UTC date {DAY_BEFORE_REVIEW}", errors.getvalue())
 
 
 if __name__ == "__main__":

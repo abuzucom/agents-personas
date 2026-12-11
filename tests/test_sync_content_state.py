@@ -4,6 +4,7 @@
 Size and mtime alone miss an in-place rewrite of equal length inside one
 timestamp tick. The file state must change whenever the bytes change.
 """
+import hashlib
 import os
 import sys
 import tempfile
@@ -37,7 +38,10 @@ class RegularStateTest(unittest.TestCase):
     def test_state_changes_with_content(self):
         before = sync._regular_state(self.path)
         self._rewrite_keeping_times(REWRITTEN_BYTES)
-        self.assertNotEqual(sync._regular_state(self.path), before)
+        after = sync._regular_state(self.path)
+        self.assertNotEqual(after, before)
+        self.assertEqual(before[-1], hashlib.sha256(ORIGINAL_BYTES).hexdigest())
+        self.assertEqual(after[-1], hashlib.sha256(REWRITTEN_BYTES).hexdigest())
 
     def test_state_stable_without_change(self):
         before = sync._regular_state(self.path)
