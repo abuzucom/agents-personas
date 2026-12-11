@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The adoption report parses the whole token expiry header.
 
-A header the report cannot parse must produce a warning. A silent drop hides
+An unreadable header must produce a warning. A silent drop hides
 an approaching token expiry.
 """
 import datetime
