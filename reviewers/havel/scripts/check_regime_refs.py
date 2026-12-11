@@ -34,6 +34,21 @@ class ScopeError(ValueError):
     """A declared scope names something the profile table does not define."""
 
 
+def utc_date(aware_moment: datetime.datetime) -> datetime.date:
+    """Return the UTC calendar date of an aware datetime."""
+    if aware_moment.utcoffset() is None:
+        raise ValueError("utc_date needs a timezone-aware datetime. Pass datetime.now(datetime.UTC).")
+    return aware_moment.astimezone(datetime.UTC).date()
+
+
+def current_utc_date() -> datetime.date:
+    """Return today's UTC date. The checker reads the clock only here.
+
+    A host-zone date would make the future-date failure depend on the machine.
+    """
+    return utc_date(datetime.datetime.now(datetime.UTC))
+
+
 def _read(path: pathlib.Path) -> str:
     """Return the text of one file, or fail with a recovery action."""
     try:
@@ -221,8 +236,8 @@ def check_headers(root: pathlib.Path, today: datetime.date) -> tuple:
             continue
         if reviewed_on > today:
             failures.append(
-                f"{path.name}: Last reviewed value {raw} falls in the future. "
-                "Set it to the date the file was last checked against the source."
+                f"{path.name}: Last reviewed value {raw} falls after the UTC date {today}. "
+                "Set it to the UTC date the file was last checked against the source."
             )
             continue
         age = (today - reviewed_on).days
@@ -286,8 +301,11 @@ def build_matrix(root: pathlib.Path, profiles: dict) -> str:
     return "\n".join(lines)
 
 
-def main(argv=None) -> int:
-    """Check the reference graph and return a process exit code."""
+def main(argv=None, today: datetime.date | None = None) -> int:
+    """Check the reference graph and return a process exit code.
+
+    today defaults to the current UTC date.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", nargs="?", default=".", help="repository root")
     parser.add_argument("--write-matrix", action="store_true", help="regenerate docs/regimes/README.md")
@@ -301,7 +319,7 @@ def main(argv=None) -> int:
     profiles = load_profiles(root)
     failures = check_profiles(root, profiles)
     failures += check_graph(root, profiles)
-    header_failures, warnings = check_headers(root, datetime.date.today())
+    header_failures, warnings = check_headers(root, today or current_utc_date())
     failures += header_failures
 
     for warning in warnings:

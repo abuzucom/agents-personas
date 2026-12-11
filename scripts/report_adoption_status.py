@@ -25,7 +25,15 @@ import sync
 API_URL = "https://api.github.com"
 TOKEN_VARIABLE = "ADOPTION_REPORT_TOKEN"
 EXPIRY_HEADER = "github-authentication-token-expiration"
-EXPIRY_DATE_LENGTH = len("2026-01-01")
+# GitHub sends the expiry as a UTC-labeled instant. The numeric offset form
+# covers a header that carries an offset in place of the label. Each pair
+# holds a format and the zone its literal label names.
+EXPIRY_FORMATS = (
+    ("%Y-%m-%d %H:%M:%S UTC", datetime.timezone.utc),
+    ("%Y-%m-%d %H:%M:%S %z", None),
+)
+# Bounds the unparsed header text copied into a warning.
+EXPIRY_DISPLAY_LENGTH = 40
 EXPIRY_WARNING_DAYS = 30
 HTTP_TIMEOUT_SECONDS = 30
 HTTP_NOT_FOUND = 404
@@ -362,13 +370,31 @@ def build_delta(previous_rows: list, rows: list) -> list:
     return delta
 
 
+def parse_expiry(expiry: str) -> datetime.datetime | None:
+    """Return the aware expiry instant, or None when no known format fits."""
+    for expiry_format, zone in EXPIRY_FORMATS:
+        try:
+            parsed = datetime.datetime.strptime(expiry, expiry_format)
+        except ValueError:
+            continue
+        return parsed.replace(tzinfo=zone) if zone else parsed
+    return None
+
+
 def describe_expiry(expiry: str | None, today: datetime.date) -> str | None:
-    """Return a warning when the token expires within the warning window."""
-    try:
-        expires_on = datetime.date.fromisoformat(
-            (expiry or "")[:EXPIRY_DATE_LENGTH])
-    except ValueError:
+    """Return a warning for a near expiry or an unreadable expiry header.
+
+    today is the UTC date of the run. The expiry instant converts to its UTC
+    date before the day count.
+    """
+    if not expiry:
         return None
+    expires_at = parse_expiry(expiry.strip())
+    if expires_at is None:
+        shown = " ".join(expiry.split())[:EXPIRY_DISPLAY_LENGTH]
+        return (f"The report cannot read the token expiry header value "
+                f"'{shown}'. Check the token expiry date by hand.")
+    expires_on = expires_at.astimezone(datetime.timezone.utc).date()
     remaining = (expires_on - today).days
     if remaining >= EXPIRY_WARNING_DAYS:
         return None
