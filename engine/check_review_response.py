@@ -112,10 +112,11 @@ SELF_DISMISSAL_PATTERN = re.compile(
 # candidate it checked and cleared. The word marks the block as no finding
 # for every tier. Only the Class line counts: a What line can describe code
 # that handles a dismissed state. The class ID is the first token after the
-# label. HEADER_LOCATION_PATTERN reads the file and line of a block header.
+# label. HEADER_LOCATION_PATTERN reads the severity, file, and line of a
+# block header.
 DISMISSED_CLASS_PATTERN = re.compile(r"^\s*(?:[-*+]\s+)?Class:.*\bdismissed\b", re.IGNORECASE)
 DISMISSED_CLASS_ID_PATTERN = re.compile(r"^\s*(?:[-*+]\s+)?Class:\s*`?([^\s`(),;]+)", re.IGNORECASE)
-HEADER_LOCATION_PATTERN = re.compile(r"\]\s+`?([^\s`:]+):(\d+)")
+HEADER_LOCATION_PATTERN = re.compile(r"\[([A-Z]+)\]\s+`?([^\s`:]+):(\d+)")
 # A persona names the class of a VERDICT_JSON entry under one of these keys.
 ENTRY_CLASS_KEYS = ("class", "check")
 
@@ -600,8 +601,9 @@ def remove_repeated_findings(response: str, rules: dict[str, Any] | None = None)
 
 
 class DismissedBlock(NamedTuple):
-    """The location and class a dismissed finding block cites."""
+    """The severity, location, and class a dismissed finding block cites."""
 
+    severity: str
     file: str
     line: int
     class_id: str
@@ -632,11 +634,15 @@ def _dismissed_length(block: list[str]) -> int:
 
 
 def _dismissed_block(block: list[str]) -> DismissedBlock:
-    """Return the file, line, and class ID that a dismissed block cites."""
-    location = HEADER_LOCATION_PATTERN.search(block[0])
-    file, line = (location.group(1), int(location.group(2))) if location else ("", 0)
+    """Return the severity, file, line, and class ID that a dismissed block cites.
+
+    A header with a location the pattern cannot read yields an empty file.
+    No entry cites an empty file, so such a block removes no entry.
+    """
+    header = HEADER_LOCATION_PATTERN.search(block[0])
+    severity, file, line = (header.group(1), header.group(2), int(header.group(3))) if header else ("", "", 0)
     class_ids = [match.group(1) for match in map(DISMISSED_CLASS_ID_PATTERN.match, block) if match]
-    return DismissedBlock(file, line, class_ids[-1] if class_ids else "")
+    return DismissedBlock(severity, file, line, class_ids[-1] if class_ids else "")
 
 
 def _confirmed_report(report: list[str], rules: dict[str, Any] | None) -> tuple[list[str], list[DismissedBlock], int]:
@@ -657,20 +663,28 @@ def _confirmed_report(report: list[str], rules: dict[str, Any] | None) -> tuple[
 
 
 def _dismissed_entry_index(findings: list[Any], block: DismissedBlock) -> int | None:
-    """Return the index of the entry a dismissed block wrote, or None.
+    """Return the index of the first entry a dismissed block wrote, or None."""
+    for index, entry in enumerate(findings):
+        if _is_dismissed_entry(entry, block):
+            return index
+    return None
+
+
+def _is_dismissed_entry(entry: Any, block: DismissedBlock) -> bool:
+    """Return whether a VERDICT_JSON entry belongs to a dismissed block.
 
     The entry cites the file and line of the block. Two blocks can cite one
-    location, so an entry that also names the class of the block wins.
+    location, so a severity or class the entry carries must also equal the
+    one of the block. An entry of a kept block at the same location with
+    another severity or class stays. An entry that matches no dismissed
+    block stays too, and the entry count check then fails the reply.
     """
-    cited = [
-        index
-        for index, entry in enumerate(findings)
-        if isinstance(entry, dict) and entry.get("file") == block.file and entry.get("line") == block.line
-    ]
-    for index in cited:
-        if block.class_id in [findings[index].get(key) for key in ENTRY_CLASS_KEYS]:
-            return index
-    return cited[0] if cited else None
+    if not isinstance(entry, dict) or entry.get("file") != block.file or entry.get("line") != block.line:
+        return False
+    if entry.get("severity", block.severity) != block.severity:
+        return False
+    classes = [entry[key] for key in ENTRY_CLASS_KEYS if key in entry]
+    return not classes or block.class_id in classes
 
 
 def _confirmed_json_line(line: str, dismissed: list[DismissedBlock], kept_blocks: int) -> tuple[str, int]:

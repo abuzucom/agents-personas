@@ -65,7 +65,9 @@ class DismissedFindingRemovalTest(unittest.TestCase):
         self.assertEqual(_findings(cleaned.response), [REAL_ENTRY])
 
     def test_cleaned_reply_validates(self):
-        reply = _reply([_dismissed(), REAL, _dismissed("pyproject.toml:1", "Class: D5 (Graded, dismissed)")], [REAL_ENTRY])
+        reply = _reply(
+            [_dismissed(), REAL, _dismissed("pyproject.toml:1", "Class: D5 (Graded, dismissed)")], [REAL_ENTRY]
+        )
         with self.assertRaises(validator.ResponseError):
             validator.validate_response(reply, "PR", SEVERITY_RULES)
         cleaned = validator.remove_dismissed_findings(reply, SEVERITY_RULES)
@@ -113,9 +115,41 @@ class DismissedFindingRemovalTest(unittest.TestCase):
         # The model recorded the dismissal in prescan only, so every entry belongs to a kept block.
         real = REAL.replace("parser.py:4", "tests/test_sort.py:43")
         real_entry = {**REAL_ENTRY, "file": "tests/test_sort.py", "line": 43}
-        cleaned = validator.remove_dismissed_findings_counted(_reply([real, _dismissed()], [real_entry]), SEVERITY_RULES)
+        cleaned = validator.remove_dismissed_findings_counted(
+            _reply([real, _dismissed()], [real_entry]), SEVERITY_RULES
+        )
         self.assertEqual((cleaned.blocks_removed, cleaned.entries_removed), (1, 0))
         self.assertEqual(_findings(cleaned.response), [real_entry])
+
+    def test_entry_matched_by_severity(self):
+        # Neither entry names a class. The entry with the severity of the kept block stays.
+        real = REAL.replace("parser.py:4", "tests/test_sort.py:43")
+        kept_entry = {"severity": "HIGH", "file": "tests/test_sort.py", "line": 43}
+        dismissed_entry = {"severity": "LOW", "file": "tests/test_sort.py", "line": 43}
+        for entries in ([kept_entry, dismissed_entry], [dismissed_entry, kept_entry]):
+            with self.subTest(entries=entries):
+                cleaned = validator.remove_dismissed_findings(_reply([real, _dismissed()], entries), SEVERITY_RULES)
+                self.assertEqual(_findings(cleaned), [kept_entry])
+
+    def test_other_class_entry_kept(self):
+        # Three entries for one kept block leave room in the budget. No entry names the dismissed class.
+        entries = [REAL_ENTRY, _entry(class_id="Q4"), _entry(line=44)]
+        cleaned = validator.remove_dismissed_findings_counted(_reply([REAL, _dismissed()], entries), SEVERITY_RULES)
+        self.assertEqual((cleaned.blocks_removed, cleaned.entries_removed), (1, 0))
+        self.assertEqual(_findings(cleaned.response), entries)
+
+    def test_fewer_entries_all_kept(self):
+        other = REAL.replace("parser.py:4", "parser.py:9")
+        cleaned = validator.remove_dismissed_findings_counted(
+            _reply([REAL, other, _dismissed()], [_entry()]), SEVERITY_RULES
+        )
+        self.assertEqual((cleaned.blocks_removed, cleaned.entries_removed), (1, 0))
+        self.assertEqual(_findings(cleaned.response), [_entry()])
+
+    def test_note_between_blocks_kept(self):
+        note = "Out of scope: the token check belongs to another reviewer."
+        cleaned = validator.remove_dismissed_findings(_reply([_dismissed(), note, REAL], [REAL_ENTRY]), SEVERITY_RULES)
+        self.assertTrue(cleaned.startswith(note + "\n\n" + REAL))
 
     def test_oversized_reply_unchanged(self):
         reply = _reply([_dismissed(), "x" * validator.RESPONSE_LIMIT], [])
