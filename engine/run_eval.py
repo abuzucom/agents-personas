@@ -312,13 +312,15 @@ def apply_review_rules(response: str, mode: dict) -> tuple[str, list[tuple[str, 
     whose VERDICT_JSON entries do not match its blocks one to one. An eval
     run applies the same rules, so the grades describe what a review would
     post. A removed repeat adds a failing grade too, so an eval shows a
-    persona that loops. Reported line numbers count lines of the cleaned
+    persona that loops. A removed dismissed block adds a failing grade the
+    same way. Reported line numbers count lines of the cleaned
     reply. A reply that breaks no rule adds no grade.
     """
     rules = mode.get("finding_rules")
     cleaned, blocks_removed, entries_removed = check_review_response.remove_repeated_findings_counted(response, rules)
+    cleaned, dismissed_grades = remove_dismissed_blocks(cleaned, rules)
     lines = cleaned.split("\n")
-    grades = []
+    grades = dismissed_grades
     if blocks_removed or entries_removed:
         grades.append((
             "repeated findings",
@@ -347,6 +349,23 @@ def apply_review_rules(response: str, mode: dict) -> tuple[str, list[tuple[str, 
     if mismatch:
         grades.append(("entry count", False, mismatch))
     return cleaned, grades
+
+
+def remove_dismissed_blocks(response: str, rules: dict | None) -> tuple[str, list[tuple[str, bool, str]]]:
+    """Return the reply without dismissed finding blocks and a failing grade when the engine removed one.
+
+    A pull request review drops each block that its Class line marks
+    dismissed. The failing grade shows a persona that prints a cleared
+    candidate as a finding.
+    """
+    cleaned, blocks_removed, entries_removed = check_review_response.remove_dismissed_findings_counted(response, rules)
+    if not blocks_removed:
+        return cleaned, []
+    detail = (
+        f"the engine removed {blocks_removed} dismissed finding block(s) and "
+        f"{entries_removed} matching VERDICT_JSON entries"
+    )
+    return cleaned, [("dismissed findings", False, detail)]
 
 
 def _line_list(numbers: list[int]) -> str:
