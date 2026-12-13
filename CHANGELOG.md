@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.10.3] (2026-12-11)
+## [1.10.4] (2026-12-13)
 
 ### Fixed
 - `reviewers/havel/scripts/check_regime_refs.py` compares the Last reviewed
@@ -38,6 +38,20 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `scripts/sync.py` adds a SHA-256 content digest to the file state that
   guards the atomic copy. Size and mtime alone missed an equal-size rewrite
   inside one mtime tick. Add `tests/test_sync_content_state.py`.
+
+## [1.10.1] (2026-12-12)
+
+### Fixed
+- Drop dismissed finding blocks from every persona reply. A persona with
+  tiers can print a cleared candidate as a block with a Class line such as
+  `M11 (Advisory, dismissed)`. `remove_dismissed_findings` in
+  `engine/check_review_response.py` removes each such block and its
+  VERDICT_JSON finding entry. `engine/run_review.py` applies it to each
+  reply before validation. The reply no longer fails validation or spends
+  the retry on such a block. `engine/run_eval.py` applies the same removal
+  and adds a failing `dismissed findings` grade. Add
+  `tests/test_engine_dismissed_findings.py` and
+  `tests/test_engine_dismissed_run_paths.py`.
 
 ## [1.10.0] (2026-12-08)
 

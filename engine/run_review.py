@@ -362,6 +362,8 @@ def review_chunk(
             completed.stdout, finding_rules
         )
         removed_total += removed
+        # A block that its own Class line marks dismissed states no finding and never reaches validation.
+        response = check_review_response.remove_dismissed_findings(response, finding_rules)
         try:
             verdict, payload = validate_reply(
                 response,
