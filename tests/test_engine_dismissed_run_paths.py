@@ -50,6 +50,7 @@ class DismissedReviewRunTest(unittest.TestCase):
         result = run_review.run_mode(self.options())
         self.assertEqual(len(self.prompts()), 1)
         self.assertEqual(result["findings"], [ENTRY])
+        self.assertEqual(result["reports"], [_reply([BLOCK], [ENTRY])])
 
     def test_only_dismissed_blocks_approve(self):
         self.script(_reply([DISMISSED], [], "APPROVE"))

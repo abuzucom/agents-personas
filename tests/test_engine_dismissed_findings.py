@@ -95,12 +95,14 @@ class DismissedFindingRemovalTest(unittest.TestCase):
             with self.subTest(block=block):
                 reply = _reply([block], [REAL_ENTRY])
                 self.assertEqual(validator.remove_dismissed_findings_counted(reply, SEVERITY_RULES), (reply, 0, 0))
+                self.assertEqual(validator.finding_block_count(reply.split("\n"), SEVERITY_RULES), 1)
+                verdict, payload = validator.validate_response(reply, "PR", SEVERITY_RULES)
+                self.assertEqual((verdict, payload["findings"]), ("BLOCK", [REAL_ENTRY]))
 
     def test_text_after_block_kept(self):
         note = "Out of scope: the token check belongs to another reviewer."
         cleaned = validator.remove_dismissed_findings(_reply([REAL, _dismissed(), note], [REAL_ENTRY]), SEVERITY_RULES)
-        self.assertIn(note, cleaned)
-        self.assertNotIn("track id literal", cleaned)
+        self.assertEqual(cleaned, _reply([REAL, note], [REAL_ENTRY]))
 
     def test_entry_matched_by_class(self):
         # Two blocks cite one location. Only the entry of the dismissed class leaves.
@@ -149,7 +151,7 @@ class DismissedFindingRemovalTest(unittest.TestCase):
     def test_note_between_blocks_kept(self):
         note = "Out of scope: the token check belongs to another reviewer."
         cleaned = validator.remove_dismissed_findings(_reply([_dismissed(), note, REAL], [REAL_ENTRY]), SEVERITY_RULES)
-        self.assertTrue(cleaned.startswith(note + "\n\n" + REAL))
+        self.assertEqual(cleaned, _reply([note, REAL], [REAL_ENTRY]))
 
     def test_oversized_reply_unchanged(self):
         reply = _reply([_dismissed(), "x" * validator.RESPONSE_LIMIT], [])
@@ -159,7 +161,7 @@ class DismissedFindingRemovalTest(unittest.TestCase):
         reply = _dismissed() + "\n\nVERDICT: APPROVE - clean\nVERDICT_JSON: {broken\n"
         cleaned = validator.remove_dismissed_findings_counted(reply, SEVERITY_RULES)
         self.assertEqual((cleaned.blocks_removed, cleaned.entries_removed), (1, 0))
-        self.assertTrue(cleaned.response.endswith("VERDICT_JSON: {broken\n"))
+        self.assertEqual(cleaned.response, "VERDICT: APPROVE - clean\nVERDICT_JSON: {broken\n")
 
 
 if __name__ == "__main__":
