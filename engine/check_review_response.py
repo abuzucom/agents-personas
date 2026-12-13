@@ -108,6 +108,18 @@ SELF_DISMISSAL_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+# A persona with tiers writes "Class: M11 (Advisory, dismissed)" under a
+# candidate it checked and cleared. The word marks the block as no finding
+# for every tier. Only the Class line counts: a What line can describe code
+# that handles a dismissed state. The class ID is the first token after the
+# label. HEADER_LOCATION_PATTERN reads the severity, file, and line of a
+# block header.
+DISMISSED_CLASS_PATTERN = re.compile(r"^\s*(?:[-*+]\s+)?Class:.*\bdismissed\b", re.IGNORECASE)
+DISMISSED_CLASS_ID_PATTERN = re.compile(r"^\s*(?:[-*+]\s+)?Class:\s*`?([^\s`(),;]+)", re.IGNORECASE)
+HEADER_LOCATION_PATTERN = re.compile(r"\[([A-Z]+)\]\s+`?([^\s`:]+):(\d+)")
+# A persona names the class of a VERDICT_JSON entry under one of these keys.
+ENTRY_CLASS_KEYS = ("class", "check")
+
 # A finding block opens with "[SEVERITY] path:line". The location check
 # keeps prose such as "[LOW] items were dismissed" from opening a block.
 # Every block in every persona reply carries the three fields. The list is
@@ -526,11 +538,8 @@ def _unique_json_line(line: str, kept_blocks: int) -> tuple[str, int]:
     repeated entry also stays unchanged. A rewritten line holds the original
     keys in their original order with standard JSON spacing.
     """
-    try:
-        payload = json.loads(line[len(VERDICT_JSON_PREFIX) :].lstrip())
-    except json.JSONDecodeError:
-        return line, 0
-    if not isinstance(payload, dict) or not isinstance(payload.get("findings"), list):
+    payload = _findings_payload(line)
+    if payload is None:
         return line, 0
     findings = payload["findings"]
     budget = max(len(findings) - kept_blocks, 0) if kept_blocks else None
@@ -539,6 +548,17 @@ def _unique_json_line(line: str, kept_blocks: int) -> tuple[str, int]:
     if not dropped:
         return line, 0
     return VERDICT_JSON_PREFIX + " " + json.dumps({**payload, "findings": unique}), dropped
+
+
+def _findings_payload(line: str) -> dict[str, Any] | None:
+    """Return the object of a VERDICT_JSON line that holds a findings list, or None."""
+    try:
+        payload = json.loads(line[len(VERDICT_JSON_PREFIX) :].lstrip())
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(payload, dict) or not isinstance(payload.get("findings"), list):
+        return None
+    return payload
 
 
 class RepeatRemoval(NamedTuple):
@@ -578,6 +598,151 @@ def remove_repeated_findings_counted(response: str, rules: dict[str, Any] | None
 def remove_repeated_findings(response: str, rules: dict[str, Any] | None = None) -> str:
     """Return the response without a finding block or VERDICT_JSON entry that repeats an earlier one."""
     return remove_repeated_findings_counted(response, rules).response
+
+
+class DismissedBlock(NamedTuple):
+    """The severity, location, and class a dismissed finding block cites."""
+
+    severity: str
+    file: str
+    line: int
+    class_id: str
+
+
+class DismissalRemoval(NamedTuple):
+    """A reply without its dismissed blocks, and how many blocks and VERDICT_JSON entries the removal dropped."""
+
+    response: str
+    blocks_removed: int
+    entries_removed: int
+
+
+def _dismissed_length(block: list[str]) -> int:
+    """Return how many leading lines of a block its dismissed Class line closes, or zero.
+
+    The count runs through the Class line and the blank lines after it. The
+    last block of a report reaches the VERDICT line, so later text such as
+    an "Out of scope:" note stays out of the count.
+    """
+    marked = [offset for offset, line in enumerate(block) if DISMISSED_CLASS_PATTERN.match(line)]
+    if not marked:
+        return 0
+    end = marked[-1] + 1
+    while end < len(block) and not block[end].strip():
+        end += 1
+    return end
+
+
+def _dismissed_block(block: list[str]) -> DismissedBlock:
+    """Return the severity, file, line, and class ID that a dismissed block cites.
+
+    A header with a location the pattern cannot read yields an empty file.
+    No entry cites an empty file, so such a block removes no entry.
+    """
+    header = HEADER_LOCATION_PATTERN.search(block[0])
+    severity, file, line = (header.group(1), header.group(2), int(header.group(3))) if header else ("", "", 0)
+    class_ids = [match.group(1) for match in map(DISMISSED_CLASS_ID_PATTERN.match, block) if match]
+    return DismissedBlock(severity, file, line, class_ids[-1] if class_ids else "")
+
+
+def _confirmed_report(report: list[str], rules: dict[str, Any] | None) -> tuple[list[str], list[DismissedBlock], int]:
+    """Return the report lines without dismissed blocks, the dismissed blocks, and the kept block count."""
+    kept: list[str] = []
+    dismissed: list[DismissedBlock] = []
+    position = 0
+    blocks = _finding_blocks(report, rules)
+    for index, block in blocks:
+        length = _dismissed_length(block)
+        if not length:
+            continue
+        kept.extend(report[position:index])
+        position = index + length
+        dismissed.append(_dismissed_block(block))
+    kept.extend(report[position:])
+    return kept, dismissed, len(blocks) - len(dismissed)
+
+
+def _dismissed_entry_index(findings: list[Any], block: DismissedBlock) -> int | None:
+    """Return the index of the first entry a dismissed block wrote, or None."""
+    for index, entry in enumerate(findings):
+        if _is_dismissed_entry(entry, block):
+            return index
+    return None
+
+
+def _is_dismissed_entry(entry: Any, block: DismissedBlock) -> bool:
+    """Return whether a VERDICT_JSON entry belongs to a dismissed block.
+
+    The entry cites the file and line of the block. Two blocks can cite one
+    location, so a severity or class the entry carries must also equal the
+    one of the block. An entry of a kept block at the same location with
+    another severity or class stays. An entry that matches no dismissed
+    block stays too, and the entry count check then fails the reply.
+    """
+    if not isinstance(entry, dict) or entry.get("file") != block.file or entry.get("line") != block.line:
+        return False
+    if entry.get("severity", block.severity) != block.severity:
+        return False
+    classes = [entry[key] for key in ENTRY_CLASS_KEYS if key in entry]
+    return not classes or block.class_id in classes
+
+
+def _confirmed_json_line(line: str, dismissed: list[DismissedBlock], kept_blocks: int) -> tuple[str, int]:
+    """Return a VERDICT_JSON line without the entries of dismissed blocks, and the dropped entry count.
+
+    A persona often records a dismissal in prescan only and writes no
+    finding entry for it. The removal stops once one entry per kept block
+    remains, so it never takes the entry of a kept block. A line that is not
+    a JSON object with a findings list stays unchanged, and the validator
+    reports that problem.
+    """
+    payload = _findings_payload(line)
+    if payload is None:
+        return line, 0
+    findings = list(payload["findings"])
+    budget = len(findings) - kept_blocks if kept_blocks else len(findings)
+    dropped = 0
+    for block in dismissed:
+        index = _dismissed_entry_index(findings, block) if dropped < budget else None
+        if index is None:
+            continue
+        del findings[index]
+        dropped += 1
+    if not dropped:
+        return line, 0
+    return VERDICT_JSON_PREFIX + " " + json.dumps({**payload, "findings": findings}), dropped
+
+
+def remove_dismissed_findings_counted(response: str, rules: dict[str, Any] | None = None) -> DismissalRemoval:
+    """Return the response without dismissed finding blocks or their VERDICT_JSON entries, with the dropped counts.
+
+    A persona with tiers can print a candidate it checked and cleared as a
+    finding block with a Class line such as "M11 (Advisory, dismissed)". A
+    dismissed candidate is not a finding. Every persona reply passes through
+    this step before validation, so no comment, check annotation, verdict
+    rule, or retry reads such a block. Text outside the dropped blocks stays
+    unchanged.
+    """
+    if len(response.encode("utf-8")) > RESPONSE_LIMIT:
+        # validate_response measures the reply the model sent. Removal never
+        # shrinks an oversized reply below the limit.
+        return DismissalRemoval(response, 0, 0)
+    lines = response.split("\n")
+    report = _report_lines(lines)
+    tail = lines[len(report) :]
+    kept, dismissed, kept_blocks = _confirmed_report(report, rules)
+    if not dismissed:
+        return DismissalRemoval(response, 0, 0)
+    entries_removed = 0
+    json_indexes = [index for index, line in enumerate(tail) if line.startswith(VERDICT_JSON_PREFIX)]
+    if json_indexes:
+        tail[json_indexes[-1]], entries_removed = _confirmed_json_line(tail[json_indexes[-1]], dismissed, kept_blocks)
+    return DismissalRemoval("\n".join(kept + tail), len(dismissed), entries_removed)
+
+
+def remove_dismissed_findings(response: str, rules: dict[str, Any] | None = None) -> str:
+    """Return the response without a finding block that its Class line marks dismissed, or its VERDICT_JSON entry."""
+    return remove_dismissed_findings_counted(response, rules).response
 
 
 def verdict_json_findings(lines: list[str]) -> list[Any] | None:

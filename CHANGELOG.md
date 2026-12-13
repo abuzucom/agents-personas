@@ -14,6 +14,20 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.1] (2026-12-12)
+
+### Fixed
+- Drop dismissed finding blocks from every persona reply. A persona with
+  tiers can print a cleared candidate as a block with a Class line such as
+  `M11 (Advisory, dismissed)`. `remove_dismissed_findings` in
+  `engine/check_review_response.py` removes each such block and its
+  VERDICT_JSON finding entry. `engine/run_review.py` applies it to each
+  reply before validation. The reply no longer fails validation or spends
+  the retry on such a block. `engine/run_eval.py` applies the same removal
+  and adds a failing `dismissed findings` grade. Add
+  `tests/test_engine_dismissed_findings.py` and
+  `tests/test_engine_dismissed_run_paths.py`.
+
 ## [1.10.0] (2026-12-08)
 
 ### Added
