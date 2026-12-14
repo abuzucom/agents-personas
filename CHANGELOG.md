@@ -14,6 +14,40 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.0] (2026-12-14)
+
+### Changed
+- Adopt the `abuzucom/agents` v2.81.1 gate set at commit `322dc78`. The
+  update covers hooks, client registrations, shared scripts, skills,
+  policy documents, and gate tests. `docs/project-orientation.md` records
+  the new pin.
+- Take `AGENTS.md`, the release tooling, and the template metadata files
+  as shipped in v2.81.1.
+- Keep the approved `.local-path-allowlist` entry for
+  `tests/test_euler_code_quality.py`.
+- Keep this repository's persona callers. The v2.81.1 caller workflows,
+  `scripts/advance_personas_pin.py`, and their tests stay out.
+- Keep this repository's newer local work where v2.81.1 lacks it. The
+  expiry parsing in `scripts/report_adoption_status.py`, the content
+  digest in `scripts/sync.py`, and the priority shard list in
+  `scripts/check_hook_coverage.py` merge onto the v2.81.1 files.
+  `Makefile`, `.github/workflows/release.yml`,
+  `.compliance-tree-exemptions.json`, `.gitignore`, `.claudeignore`,
+  `LICENSE`, and `scripts/check_agent_prose_gate.py` keep the local
+  versions. `.gitattributes` and `sync-check.yml` merge both sides.
+- Leave out the source repository files that this repository removed
+  earlier: the `.github` templates, the policy size report workflow, two
+  source documents, and the source release and policy size tests.
+- Trim `docs/project-orientation.md` to keep the assembled policy under
+  the 65,536 byte limit.
+
+### Fixed
+- Rename five Python fragment eval fixtures from `input.py` to
+  `input.py.txt`. `broker/pi_broker.py pin` compiles every `.py` file in
+  the committed tree, and an indented fragment cannot compile. The havel
+  eval extension accepts `input.py.txt`. Add
+  `tests/test_havel_fragment_input_name.py`.
+
 ## [1.10.4] (2026-12-13)
 
 ### Fixed

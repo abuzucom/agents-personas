@@ -106,7 +106,9 @@ class TimelineCliTest(unittest.TestCase):
 
     def run_main(self, paths: list, labels: list, extra: list) -> int:
         with patch.object(integrity, "_has_revision", return_value=True):
-            with patch.object(integrity, "_changed_paths", return_value=paths):
+            with patch.object(integrity, "_changed_paths", return_value=paths), \
+                    patch.object(integrity, "read_local_protected_paths",
+                                 return_value=((), frozenset())):
                 return integrity.main([
                     "--base", "a" * SHA_HEX_LENGTH,
                     "--head", "b" * SHA_HEX_LENGTH, "--pr-number", "1",
@@ -120,8 +122,8 @@ class TimelineCliTest(unittest.TestCase):
         path.write_text(json.dumps(document), encoding="utf-8")
         return str(path)
 
-    def test_label_presence_without_flag(self) -> None:
-        self.assertEqual(self.run_main(["hooks/x.py"], [LABEL], []), 0)
+    def test_label_without_timeline_fails(self) -> None:
+        self.assertEqual(self.run_main(["hooks/x.py"], [LABEL], []), 1)
 
     def test_stale_label_fails_with_flag(self) -> None:
         path = self.timeline_file(timeline([labeled(BEFORE_PUSH)]))
