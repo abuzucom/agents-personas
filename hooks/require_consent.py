@@ -48,18 +48,27 @@ matcher sees it. hooks/block_destructive_bash.py routes those to the same
 decision, using the classifier both gates share in _gate_core.py. A write
 through a program neither gate knows still passes.
 """
-import json
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# Python puts the script directory first on sys.path. A hooks/ file named like a
+# standard library module would then replace that module in this gate. The
+# interpreter loads os and sys during startup, so these two imports skip hooks/.
+_HOOKS_DIRECTORY = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:] = [entry for entry in sys.path
+               if os.path.realpath(entry or os.curdir) != _HOOKS_DIRECTORY]
+sys.path.append(_HOOKS_DIRECTORY)
+
+import json
 
 GATE = "require_consent.py"
 POLICY_DENIAL_EXIT_CODE = 2
 
 try:
     import _gate_core as core
-except ImportError as error:  # The adoption test exercises this import failure.
+# The adoption test exercises this import failure. Conflict markers in a
+# shared module raise SyntaxError, which denies the same way.
+except (ImportError, SyntaxError) as error:
     # Fail closed. Claude Code treats any non-zero exit other than 2 as a
     # non-blocking error, so an unhandled ImportError would wave the write
     # through in exactly the repos that installed this gate.
@@ -79,7 +88,8 @@ GATED_TOOLS = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit"})
 PATH_KEYS = ("file_path", "notebook_path")
 # Matches _gate_core.PROTECTED_PATH_PARTS, so a file-tool write and a shell
 # write to the same path meet the same gate.
-PROTECTED_PARTS = ("hooks", ".claude", ".git", ".agents", ".codex", ".gemini", "scripts", "skills")
+PROTECTED_PARTS = ("hooks", ".claude", ".git", ".agents", ".codex", ".gemini", "scripts", "skills",
+                   "broker", "integrations")
 POLICY_REASON = "rewrites agent policy text that later sessions load as instructions"
 OUTSIDE_ROOT_REASON = ("creates a file outside the project root, which the "
                        "gate cannot vouch for")
@@ -108,9 +118,11 @@ directories, rewriting pushed history, adding or upgrading a dependency, or
 changing a public API contract?
 
 If yes, that option must name the artifact and the rule in its own text, and
-must say it requires the user's sign-off. Do not label it Recommended. State
-the rule-governed cost, not only the engineering trade-off: the user cannot
-make a call you did not put in front of them.
+must say it requires the user's sign-off. Do not label it Recommended. End its
+label with (Requires sign-off). The gate checks that label for
+Rule 2, 3, 6, 9, or 22. A question with a sign-off option carries no
+Recommended option. State the rule-governed cost, not only the engineering
+trade-off: the user cannot make a call you did not put in front of them.
 
 This arrives now instead of when a question is asked, because by the time a
 question reaches a hook its options are already written."""

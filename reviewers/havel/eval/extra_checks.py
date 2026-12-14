@@ -41,6 +41,9 @@ MANIFEST = json.loads((PERSONA_DIR / "reviewer.json").read_text(encoding="utf-8"
 CASE_INPUT_NAMES = frozenset({
     "diff.patch",
     "input.py",
+    # A Python fragment that cannot compile. The Pi broker pin compiles
+    # every .py file in the committed tree.
+    "input.py.txt",
     "input.ts",
     "input.tsx",
     "input.js",
