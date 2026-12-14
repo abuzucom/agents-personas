@@ -52,6 +52,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `scripts/check_hook_coverage.py` from 180 to 300 seconds. The Pi broker
   shards archive and compile the whole tree on every pin and passed 180
   seconds on the Windows runner.
+- Set the macOS test shard timeout in `sync-check.yml` to 60 seconds.
+  `tests/test_windows_shard_timeout.py` pins the value. The gate
+  transaction tests copy and scan every tracked file. One installer run
+  passed the 15 second subprocess limit there.
 
 ## [1.10.4] (2026-12-13)
 
