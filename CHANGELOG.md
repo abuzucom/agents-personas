@@ -21,12 +21,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   update covers hooks, client registrations, shared scripts, skills,
   policy documents, and gate tests. `docs/project-orientation.md` records
   the new pin.
-- Take `AGENTS.md`, the release tooling, and the template metadata files
-  as shipped in v2.81.1.
+- Take `AGENTS.md`, `adopters/`, `DRIFT.md`, and `SECURITY.md` as
+  shipped in v2.81.1.
 - Keep the approved `.local-path-allowlist` entry for
   `tests/test_euler_code_quality.py`.
 - Keep this repository's persona callers. The v2.81.1 caller workflows,
-  `scripts/advance_personas_pin.py`, and their tests stay out.
+  `scripts/advance_personas_pin.py`, and the matching tests stay out.
 - Keep this repository's newer local work where v2.81.1 lacks it. The
   expiry parsing in `scripts/report_adoption_status.py`, the content
   digest in `scripts/sync.py`, and the priority shard list in
@@ -36,8 +36,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `LICENSE`, and `scripts/check_agent_prose_gate.py` keep the local
   versions. `.gitattributes` and `sync-check.yml` merge both sides.
 - Leave out the source repository files that this repository removed
-  earlier: the `.github` templates, the policy size report workflow, two
-  source documents, and the source release and policy size tests.
+  earlier. These cover the `.github` templates, the policy size report
+  workflow, two source documents, and the source publishing and policy
+  size tests.
 - Trim `docs/project-orientation.md` to keep the assembled policy under
   the 65,536 byte limit.
 

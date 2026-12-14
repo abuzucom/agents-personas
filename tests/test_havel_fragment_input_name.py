@@ -34,8 +34,7 @@ class FragmentInputNameTest(unittest.TestCase):
         self.assertEqual(extension.validate_case({"files": [FRAGMENT_NAME]}), [])
 
     def test_piece_cases_hold_no_py(self):
-        python_inputs = sorted(path.relative_to(REPO_ROOT).as_posix()
-                               for path in PIECE_CASES.glob("*/input.py"))
+        python_inputs = sorted(path.relative_to(REPO_ROOT).as_posix() for path in PIECE_CASES.glob("*/input.py"))
         self.assertEqual(python_inputs, [])
 
 
