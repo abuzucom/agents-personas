@@ -51,7 +51,9 @@ TIMEOUT_RANGE = (1, 600)
 # digits, which would let a malformed value through.
 LIMIT_PATTERN = re.compile(r"[0-9]{1,4}")
 USAGE_ERROR_EXIT_CODE = 2
-RESOURCE_SHARD_TIMEOUT_SECONDS = 180
+# The Pi broker shards archive and compile the whole tree on every pin. On
+# the Windows runner they took 117 to 146 seconds and one passed 180.
+RESOURCE_SHARD_TIMEOUT_SECONDS = 300
 PROGRESS_INTERVAL_SECONDS = 10
 PROCESS_SHUTDOWN_TIMEOUT_SECONDS = 5
 TRACE_RECORD_LENGTH = 2

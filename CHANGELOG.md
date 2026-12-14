@@ -48,6 +48,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   the committed tree, and an indented fragment cannot compile. The havel
   eval extension accepts `input.py.txt`. Add
   `tests/test_havel_fragment_input_name.py`.
+- Raise the resource shard timeout floor in
+  `scripts/check_hook_coverage.py` from 180 to 300 seconds. The Pi broker
+  shards archive and compile the whole tree on every pin and passed 180
+  seconds on the Windows runner.
 
 ## [1.10.4] (2026-12-13)
 
