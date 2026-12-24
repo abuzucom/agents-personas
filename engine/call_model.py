@@ -160,6 +160,18 @@ class ProviderRequest(NamedTuple):
     method: str = "POST"
 
 
+class RetryTurn(NamedTuple):
+    """Hold the rejected reply of the previous attempt and the note that names its rejection.
+
+    A retry that repeats the first request cannot correct a reply the model
+    no longer holds. The reply returns as the model's own turn, and the
+    note follows it as the final user turn.
+    """
+
+    reply: str
+    note: str
+
+
 class HTTPSResponse:
     """Expose one provider response and close its connection on exit."""
 
@@ -384,22 +396,44 @@ def _headers(protocol: str, api_key: str) -> dict[str, str]:
     return headers
 
 
-def _message_payload(system_prompt: str, case_text: str) -> list[dict[str, str]]:
+def _conversation(case_text: str, retry: RetryTurn | None) -> list[dict[str, str]]:
+    """Return the turns after the system prompt.
+
+    The first request holds the review case alone. A retry adds the
+    rejected reply as the assistant turn and the rejection note as the last
+    user turn. Each user turn ends with the engine reminder, so the last
+    text the model reads names the report contract.
+    """
+    turns = [{"role": "user", "content": case_text + REPORT_REMINDER}]
+    if retry is not None:
+        turns.append({"role": "assistant", "content": retry.reply})
+        turns.append({"role": "user", "content": retry.note + REPORT_REMINDER})
+    return turns
+
+
+def _message_payload(system_prompt: str, turns: list[dict[str, str]]) -> list[dict[str, str]]:
+    return [{"role": "system", "content": system_prompt}, *turns]
+
+
+def _google_contents(turns: list[dict[str, str]]) -> list[dict[str, Any]]:
+    """Return the turns in the Google content form, which names the assistant role model."""
     return [
-        {"role": "system", "content": system_prompt},
-        {"role": "user", "content": case_text},
+        {"role": "model" if turn["role"] == "assistant" else "user", "parts": [{"text": turn["content"]}]}
+        for turn in turns
     ]
 
 
-def _build_request(profile: dict[str, Any], system_prompt: str, case_text: str, api_key: str) -> ProviderRequest:
+def _build_request(
+    profile: dict[str, Any], system_prompt: str, case_text: str, api_key: str, retry: RetryTurn | None = None
+) -> ProviderRequest:
     protocol = profile["protocol"]
     model = profile["model"]
     max_tokens = profile.get("max_output_tokens", 8192)
     note = format_note(profile)
     if note:
         system_prompt = f"{system_prompt}\n{note}"
-    case_text = case_text + REPORT_REMINDER
-    messages = _message_payload(system_prompt, case_text)
+    turns = _conversation(case_text, retry)
+    messages = _message_payload(system_prompt, turns)
     if protocol == "ollama":
         url = f"{profile['endpoint']}/chat"
         body = {
@@ -424,7 +458,7 @@ def _build_request(profile: dict[str, Any], system_prompt: str, case_text: str, 
         body = {
             "model": model,
             "system": system_prompt,
-            "messages": [{"role": "user", "content": case_text}],
+            "messages": turns,
             "max_tokens": max_tokens,
             "temperature": 0,
         }
@@ -433,7 +467,7 @@ def _build_request(profile: dict[str, Any], system_prompt: str, case_text: str, 
         url = f"{profile['endpoint']}/models/{encoded_model}:generateContent"
         body = {
             "systemInstruction": {"parts": [{"text": system_prompt}]},
-            "contents": [{"role": "user", "parts": [{"text": case_text}]}],
+            "contents": _google_contents(turns),
             "generationConfig": {
                 "temperature": 0,
                 "seed": REVIEW_SEED,
@@ -574,9 +608,11 @@ def extract_usage(profile: dict[str, Any], result: dict[str, Any]) -> dict[str, 
     }
 
 
-def _send(profile: dict[str, Any], system_prompt: str, case_text: str, api_key: str) -> tuple[str, dict[str, Any]]:
+def _send(
+    profile: dict[str, Any], system_prompt: str, case_text: str, api_key: str, retry: RetryTurn | None = None
+) -> tuple[str, dict[str, Any]]:
     """Return one profile's text and usage, retrying once on a transient status."""
-    request = _build_request(profile, system_prompt, case_text, api_key)
+    request = _build_request(profile, system_prompt, case_text, api_key, retry)
     for attempt in range(2):
         result, retry_status, retry_after = _request_once(request)
         if retry_status is None:
@@ -587,7 +623,7 @@ def _send(profile: dict[str, Any], system_prompt: str, case_text: str, api_key: 
 
 
 def _send_large(
-    profile: dict[str, Any], system_prompt: str, case_text: str, api_key: str
+    profile: dict[str, Any], system_prompt: str, case_text: str, api_key: str, retry: RetryTurn | None = None
 ) -> tuple[str, dict[str, Any]]:
     """Return the large profile's response or report a capacity failure.
 
@@ -595,7 +631,7 @@ def _send_large(
     exceeds every configured model and needs a recorded NEEDS-HUMAN.
     """
     try:
-        return _send(profile, system_prompt, case_text, api_key)
+        return _send(profile, system_prompt, case_text, api_key, retry)
     except ContextOverflowError as error:
         raise InputTooLargeError("review input exceeds the large-input model context") from error
 
@@ -606,12 +642,19 @@ def call_model(system_prompt: str, mode: str, case_text: str) -> str:
     return text
 
 
-def call_model_with_usage(system_prompt: str, mode: str, case_text: str) -> tuple[str, dict[str, Any]]:
-    """Return the provider response and its token usage for one request."""
+def call_model_with_usage(
+    system_prompt: str, mode: str, case_text: str, retry: RetryTurn | None = None
+) -> tuple[str, dict[str, Any]]:
+    """Return the provider response and its token usage for one request.
+
+    retry holds the rejected reply and the rejection note of the previous
+    attempt. The request then carries both after the review case.
+    """
     del mode
     policy_prompt = system_prompt
     system_prompt = system_prompt + REPORT_FORMAT_SUFFIX
-    if len(system_prompt) + len(case_text) > MAX_INPUT_CHARS:
+    retry_chars = len(retry.reply) + len(retry.note) if retry is not None else 0
+    if len(system_prompt) + len(case_text) + retry_chars > MAX_INPUT_CHARS:
         raise InputTooLargeError("review input exceeds the configured limit")
     api_key = os.environ.get("MODEL_API_KEY")
     if not api_key:
@@ -623,16 +666,31 @@ def call_model_with_usage(system_prompt: str, mode: str, case_text: str) -> tupl
     profile = select_profile(estimated_tokens)
     large = _large_profile()
     if large is not None and large["name"] == profile["name"]:
-        return _send_large(profile, system_prompt, case_text, api_key)
+        return _send_large(profile, system_prompt, case_text, api_key, retry)
     try:
-        return _send(profile, system_prompt, case_text, api_key)
+        return _send(profile, system_prompt, case_text, api_key, retry)
     except ContextOverflowError as error:
         # The character estimate can undercount a dense tokenizer. A context
         # rejection gets one attempt on the large-input model. Without one,
         # the review exceeds every configured model.
         if large is None or not _fits(large, estimated_tokens):
             raise InputTooLargeError("review input exceeds every configured model context") from error
-    return _send_large(large, system_prompt, case_text, api_key)
+    return _send_large(large, system_prompt, case_text, api_key, retry)
+
+
+def _retry_from_env() -> RetryTurn | None:
+    """Return the retry turn that REJECTED_REPLY_FILE and REJECTION_NOTE_FILE name, or None.
+
+    The engine sets both variables on a retry and neither on a first
+    request. One variable without the other is a caller defect.
+    """
+    reply_set = bool(os.environ.get("REJECTED_REPLY_FILE"))
+    note_set = bool(os.environ.get("REJECTION_NOTE_FILE"))
+    if not reply_set and not note_set:
+        return None
+    if reply_set != note_set:
+        raise ProviderError("REJECTED_REPLY_FILE and REJECTION_NOTE_FILE must both be set")
+    return RetryTurn(_read_text_from_env("REJECTED_REPLY_FILE"), _read_text_from_env("REJECTION_NOTE_FILE"))
 
 
 def _write_usage(usage: dict[str, Any]) -> None:
@@ -653,6 +711,7 @@ def main() -> int:
             _read_text_from_env("AUDIT_PROMPT_FILE"),
             "PR",
             _read_text_from_env("CASE_TEXT_FILE"),
+            _retry_from_env(),
         )
         _write_usage(usage)
     except InputTooLargeError as error:

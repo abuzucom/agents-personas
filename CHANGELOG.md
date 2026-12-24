@@ -14,7 +14,21 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.11.3] (2026-12-24)
+## [1.12.0] (2026-12-24)
+
+### Added
+- The retry request shows the model its rejected reply. The earlier retry
+  repeated the first request with one note in the system prompt.
+  Temperature 0 with a fixed seed tended to reproduce the reply.
+- `engine/run_review.py` writes the rejected reply and the rejection note
+  to two files. `REJECTED_REPLY_FILE` and `REJECTION_NOTE_FILE` name the
+  files. The engine cuts the reply at 25,000 characters.
+- `engine/call_model.py` sends the reply as an assistant turn and the
+  note as the final user turn. `call_model_with_usage` takes an optional
+  `retry` argument.
+- `engine/run_model_command.py` forwards both variables. A caller adapter
+  may ignore both.
+- Add `tests/test_engine_retry_turns.py`.
 
 ### Changed
 - Raise `max_output_tokens` of the `ollama-large` profile in

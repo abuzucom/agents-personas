@@ -6,7 +6,8 @@ validates each reply. Each reply first loses every repeated finding block
 and VERDICT_JSON entry, so no record shows one finding twice. The result,
 the retry note, and the failure record state how many blocks the engine
 removed. An invalid reply gets one retry with a validation note in the
-system prompt. A second reply that still holds note blocks loses them and
+system prompt. The retry request also carries the rejected reply and the
+note after the envelope, so the model corrects the text it wrote. A second reply that still holds note blocks loses them and
 keeps its own verdict when the rest passes. A note block asks for no
 change or calls its finding no defect. Any other second invalid reply
 records NEEDS-HUMAN for that chunk with no finding, and result.json keeps
@@ -87,6 +88,11 @@ MAX_CITED_IGNORED_FILES = 5
 # failure.json bounds. Two rejected replies and the error fit one PR comment.
 MAX_FAILURE_REPLY_CHARS = 25_000
 MAX_FAILURE_ERROR_CHARS = 2_000
+# The retry request carries the rejected reply up to this length.
+MAX_RETRY_REPLY_CHARS = 25_000
+RETRY_REPLY_CUT_MARKER = "\n[Reply cut by the review engine.]"
+# The adapter reads the rejected reply and the rejection note from the files these variables name.
+RETRY_FILE_VARIABLES = ("REJECTED_REPLY_FILE", "REJECTION_NOTE_FILE")
 # A confirmed chunk keeps both reports. This line separates them.
 CONFIRMATION_HEADING = "Confirmation run:"
 FIRST_RUN_LABEL = "Run 1"
@@ -207,10 +213,36 @@ def adapter_command(options: RunOptions) -> tuple[list[str], dict]:
     return [sys.executable, str(ENGINE_DIR / "call_model.py")], {}
 
 
+def write_retry_files(work: Path, stem: str, attempt: int, reply: str, note: str) -> tuple[Path, Path]:
+    """Write the rejected reply and the rejection note for the next attempt, and return both paths.
+
+    The retry request shows the model the reply it must correct. The
+    problem text cites report lines of that reply. A reply over
+    MAX_RETRY_REPLY_CHARS is cut, so a looping reply cannot fill the retry
+    input.
+    """
+    if len(reply) > MAX_RETRY_REPLY_CHARS:
+        reply = reply[:MAX_RETRY_REPLY_CHARS] + RETRY_REPLY_CUT_MARKER
+    reply_path = work / f"{stem}.rejected.{attempt}.txt"
+    note_path = work / f"{stem}.rejection.{attempt}.txt"
+    reply_path.write_text(reply, encoding="utf-8", newline="\n")
+    note_path.write_text(note.strip(), encoding="utf-8", newline="\n")
+    return reply_path, note_path
+
+
 def call_adapter(
-    options: RunOptions, prompt_path: Path, case_path: Path, usage_path: Path
+    options: RunOptions,
+    prompt_path: Path,
+    case_path: Path,
+    usage_path: Path,
+    retry_files: tuple[Path, Path] | None = None,
 ) -> subprocess.CompletedProcess:
-    """Run the adapter once for one prompt and one envelope."""
+    """Run the adapter once for one prompt and one envelope.
+
+    retry_files names the rejected reply and the rejection note of the
+    previous attempt. The adapter receives them as REJECTED_REPLY_FILE and
+    REJECTION_NOTE_FILE. A first request sets neither variable.
+    """
     command, extra = adapter_command(options)
     environment = {
         **os.environ,
@@ -219,6 +251,10 @@ def call_adapter(
         "CASE_TEXT_FILE": str(case_path),
         "USAGE_FILE": str(usage_path),
     }
+    for name in RETRY_FILE_VARIABLES:
+        environment.pop(name, None)
+    if retry_files is not None:
+        environment.update(zip(RETRY_FILE_VARIABLES, map(str, retry_files), strict=True))
     try:
         return subprocess.run(
             command,
@@ -379,6 +415,7 @@ def review_chunk(
     note = ""
     problem = ""
     attempts: list[dict] = []
+    retry_files: tuple[Path, Path] | None = None
     # The chunk result counts the repeats the engine removed from every attempt.
     removed_total = 0
     for attempt in range(2):
@@ -387,7 +424,7 @@ def review_chunk(
         prompt_path = work / f"{stem}.prompt.{attempt}.txt"
         usage_path = work / f"{stem}.usage.{attempt}.json"
         prompt_path.write_text(system_prompt + note, encoding="utf-8", newline="\n")
-        completed = call_adapter(options, prompt_path, case_path, usage_path)
+        completed = call_adapter(options, prompt_path, case_path, usage_path, retry_files)
         if completed.returncode == CAPACITY_EXIT_CODE:
             return ChunkResult("NEEDS-HUMAN", [], "", {}, "input exceeds every model capacity")
         if completed.returncode:
@@ -413,6 +450,7 @@ def review_chunk(
             problem = str(error)[:MAX_PROBLEM_CHARS]
             attempts.append({"reply": response, "problem": problem, "repeats_removed": removed})
             note = retry_note(problem, removed)
+            retry_files = write_retry_files(work, stem, attempt, response, note)
             if isinstance(error, check_review_response.NarrationError):
                 narrated = NarratedReply(response, usage_path, removed_total)
             continue
