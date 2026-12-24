@@ -15,8 +15,8 @@ from tests import test_engine_run_review as fixture
 run_review = fixture.run_review
 validator = run_review.check_review_response
 REAL = (
-    "[MEDIUM] app.py:1 - The value is never read\n"
-    "  What: the value is assigned and never read.\n"
+    "[MEDIUM] app.py:1 - The value stays unused\n"
+    "  What: the value is assigned and stays unused.\n"
     "  Why it matters: dead code hides the intended check.\n"
     "  Fix: remove the value or read it in the check.\n"
     "  Class: M14"

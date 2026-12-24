@@ -7,7 +7,6 @@ report. A reply cut before any report text is an invalid reply and no
 longer a provider failure.
 """
 
-import json
 import unittest
 from unittest.mock import patch
 

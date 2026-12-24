@@ -31,7 +31,7 @@ def validate_reply(payload, response, envelope):
 def required_verdict(payload, envelope):
     return _expected(payload)
 """
-VALIDATE_ONLY_SOURCE = HOOKS_SOURCE.split("def required_verdict")[0]
+VALIDATE_ONLY_SOURCE = HOOKS_SOURCE.split("def required_verdict", maxsplit=1)[0]
 FINDING = {"file": "app.py", "line": 1, "severity": "HIGH", "class": "M14", "title": "t"}
 MILD = fixture._reply("NEEDS-HUMAN", [FINDING])
 BLOCK = fixture._reply("BLOCK", [FINDING])

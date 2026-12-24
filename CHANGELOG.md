@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.16.0] (2026-12-24)
+## [1.16.1] (2026-12-24)
 
 ### Added
 - The retry request shows the model its rejected reply. The earlier retry
@@ -84,6 +84,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   second adapter limit. Add `tests/test_engine_request_timeout.py`.
 
 ### Fixed
+- Remove an unused import from `tests/test_engine_truncated_reply.py`
+  and bound one split in `tests/test_engine_verdict_raise.py`. The
+  `lint-code` check failed on both.
+- Reword one fixture block in
+  `tests/test_engine_invalid_reply_verdict.py` that held a phrase from
+  the controlled vocabulary list.
 - A review reply that stays invalid after its retry ends in a verdict.
   Thirteen recent review runs in `abuzucom/agents` ended with no verdict
   on such a reply.
