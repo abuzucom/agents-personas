@@ -173,12 +173,13 @@ class OutputShapeTest(unittest.TestCase):
         self.assertNotIn("repeated finding block(s)", comment)
 
     def test_prompt_with_two_rules(self):
-        prompt = f"Persona.\n\n{envelope.FINDINGS_ONLY_RULE}\n\n{envelope.DISTINCT_FINDINGS_RULE}\n"
+        # A prompt that already holds the contract keeps it in place. Only the missing rule follows.
+        prompt = f"Persona.\n\n{envelope.REPORT_CONTRACT}\n"
         result = envelope.with_review_rules(prompt)
-        for rule in (envelope.FENCE_RULE, envelope.FINDINGS_ONLY_RULE, envelope.DISTINCT_FINDINGS_RULE):
+        for rule in (envelope.FENCE_RULE, envelope.REPORT_CONTRACT):
             self.assertEqual(result.count(rule), 1)
         self.assertTrue(result.startswith(prompt.rstrip()))
-        self.assertLess(result.index(envelope.DISTINCT_FINDINGS_RULE), result.index(envelope.FENCE_RULE))
+        self.assertLess(result.index(envelope.REPORT_CONTRACT), result.index(envelope.FENCE_RULE))
 
 
 if __name__ == "__main__":

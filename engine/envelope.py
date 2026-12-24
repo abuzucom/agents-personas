@@ -48,60 +48,76 @@ def cap_text(text: str, limit: int) -> tuple[str, bool]:
     return text[:limit] + TRUNCATION_MARKER, True
 
 
-# A model told not to narrate can store its notes as finding blocks instead.
-# run_review.py appends this rule to every persona prompt before any model
-# adapter runs. A caller adapter that skips the call_model.py suffix still
-# hands the rule to its model. check_review_response.py rejects the note
-# blocks this rule forbids.
-FINDINGS_ONLY_RULE = (
-    "Findings-only rule: a finding block reports one defect in the reviewed "
-    "code that the author must change. Its Fix line states that required "
-    "change. Finding blocks are not a place for notes, observations, "
-    "reasoning, confirmations that code is correct, or remarks that need no "
-    "change. Leave every such thought out of the report. Never turn a thought "
-    "into a finding block to keep it. When no defect needs a change, write no "
-    "finding block and send an empty findings array. A clean report is valid."
+# A model told not to narrate can store its notes as finding blocks, and a
+# looping model can print one defect many times. run_review.py appends this
+# contract to every persona prompt before any model adapter runs. A caller
+# adapter that skips the call_model.py suffix still hands the contract to
+# its model.
+#
+# The contract states what to write and shows one worked block. It quotes
+# no phrase that check_review_response.py rejects, such as a pointer at an
+# earlier block or a Fix line that asks for nothing. A quoted phrase can
+# prime a model toward that phrase. The validator alone keeps those lists.
+REPORT_CONTRACT = (
+    "Report contract: between the coverage lines and the VERDICT line, the "
+    "report holds finding blocks and the sections the loaded policy requires.\n"
+    "\n"
+    "A finding block reports one defect in the reviewed code that the author "
+    "must change:\n"
+    "\n"
+    "[SEVERITY] path:line - short title\n"
+    "  What: the defect, in one sentence.\n"
+    "  Why it matters: the concrete harm.\n"
+    "  Fix: the change the author must make.\n"
+    "\n"
+    "The loaded policy can add fields to the block. Each block states its own "
+    "What, Why it matters, and Fix in full.\n"
+    "\n"
+    "Write a block only for a defect with a required change. Keep every other "
+    "thought out of the report: code that is correct, checks that passed, "
+    "observations, reasoning, and remarks that need no change. A report with "
+    "no finding block and an empty findings array is complete and valid.\n"
+    "\n"
+    "Write one block per defect. One cause with one required change is one "
+    "defect, even when it affects several values, inputs, paths, or test "
+    "cases. Name the affected variants inside that one block. VERDICT_JSON "
+    "holds one findings entry per block.\n"
+    "\n"
+    "Example of a block:\n"
+    "\n"
+    "[HIGH] app/db.py:12 - Query built from request text\n"
+    "  What: load_user builds SQL with an f-string from the name parameter.\n"
+    "  Why it matters: a crafted name reads every row of the users table.\n"
+    "  Fix: pass name as a bound parameter to cursor.execute."
 )
-
-
-DISTINCT_FINDINGS_RULE = (
-    "Distinct findings rule: Report each defect once, in one block. A defect "
-    "is one cause in the reviewed code with one required change. Never print "
-    "a block twice. Never split one defect into several blocks that restate "
-    "it for each character, value, input, path, test case, or reading of the "
-    "same code. Write one block that names the cause and lists the affected "
-    "variants. Never manufacture a second reading of a defect that an "
-    "earlier block already reports. Every block states its own What, Why it "
-    "matters, and Fix. A block never refers to another block with words such "
-    "as Same as above, See above, or Ditto. Each VERDICT_JSON entry matches "
-    "one block. Fewer complete findings are better than many repeated ones."
-)
+# Earlier names of the two rules that REPORT_CONTRACT replaces. Both names
+# stay importable and now hold the one contract.
+FINDINGS_ONLY_RULE = REPORT_CONTRACT
+DISTINCT_FINDINGS_RULE = REPORT_CONTRACT
 
 
 def with_review_rules(system_prompt: str) -> str:
     """Return the persona prompt with every shared review rule appended once.
 
     The rules follow the persona prompt in this order: the untrusted input
-    rule, the findings-only rule, then the distinct findings rule. A rule the
-    prompt already holds keeps its place and is not appended again.
-    engine/run_review.py and engine/run_eval.py both send this prompt, so an
-    eval run grades a persona under the rules a pull request review applies.
+    rule, then the report contract. A rule the prompt already holds keeps
+    its place and is not appended again. engine/run_review.py and
+    engine/run_eval.py both send this prompt, so an eval run grades a
+    persona under the rules a pull request review applies.
     """
-    return with_distinct_findings_rule(with_findings_only_rule(with_fence_rule(system_prompt)))
+    return with_report_contract(with_fence_rule(system_prompt))
 
 
-def with_distinct_findings_rule(system_prompt: str) -> str:
-    """Return the persona prompt with the distinct findings rule appended once."""
-    if DISTINCT_FINDINGS_RULE in system_prompt:
+def with_report_contract(system_prompt: str) -> str:
+    """Return the persona prompt with the report contract appended once."""
+    if REPORT_CONTRACT in system_prompt:
         return system_prompt
-    return f"{system_prompt.rstrip()}\n\n{DISTINCT_FINDINGS_RULE}\n"
+    return f"{system_prompt.rstrip()}\n\n{REPORT_CONTRACT}\n"
 
 
-def with_findings_only_rule(system_prompt: str) -> str:
-    """Return the persona prompt with the findings-only rule appended once."""
-    if FINDINGS_ONLY_RULE in system_prompt:
-        return system_prompt
-    return f"{system_prompt.rstrip()}\n\n{FINDINGS_ONLY_RULE}\n"
+# Earlier names of with_report_contract. Both stay importable.
+with_findings_only_rule = with_report_contract
+with_distinct_findings_rule = with_report_contract
 
 
 def with_fence_rule(system_prompt: str) -> str:

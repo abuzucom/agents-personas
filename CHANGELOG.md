@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.15.0] (2026-12-24)
+## [1.16.0] (2026-12-24)
 
 ### Added
 - The retry request shows the model its rejected reply. The earlier retry
@@ -56,6 +56,20 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   the setting. Add `tests/test_engine_reasoning_setting.py`.
 
 ### Changed
+- One report contract replaces the findings-only rule and the distinct
+  findings rule in `engine/envelope.py`. The contract states what to
+  write and shows one worked finding block. It quotes no phrase that the
+  validator rejects. The validator still rejects every such phrase.
+- `REPORT_CONTRACT` and `with_report_contract` are the new names.
+  `FINDINGS_ONLY_RULE`, `DISTINCT_FINDINGS_RULE`,
+  `with_findings_only_rule`, and `with_distinct_findings_rule` stay
+  importable and hold the contract.
+- The format suffix in `engine/call_model.py` drops three finding block
+  bullets that the contract now covers.
+- Persona policy files stay unchanged. No eval result backs the new
+  wording yet.
+- Add `tests/test_engine_report_contract.py`. Six existing tests in four
+  files assert the contract text in place of the two rule texts.
 - Turn reasoning on for the `ollama-large` profile in
   `engine/model_providers.json`. The report contract forbids
   deliberation in the report, and seven review runs stored notes in
