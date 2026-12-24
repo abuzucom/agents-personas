@@ -14,6 +14,18 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.0] (2026-12-24)
+
+### Added
+- Review pull requests of SHA-256 caller repositories. The resolve script
+  and the head fetch step of `.github/workflows/review.yml` accept a pull
+  request revision of 40 or 64 lowercase hexadecimal characters.
+  `engine/build_pr_case.py` reads the object format of the reviewed
+  repository and requires a revision of the matching length. The check
+  summary of `engine/review_output.py` carries a 64-character base.
+- SHA-1 caller repositories keep the earlier behavior. `personas_ref`
+  keeps the 40-character check.
+
 ## [1.11.0] (2026-12-14)
 
 ### Changed
