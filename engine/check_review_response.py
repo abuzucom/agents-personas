@@ -14,6 +14,7 @@ import functools
 import json
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -125,6 +126,8 @@ ENTRY_CLASS_KEYS = ("class", "check")
 # Every block in every persona reply carries the three fields. The list is
 # fixed here so no persona manifest can relax it.
 REQUIRED_BLOCK_FIELDS = ("What:", "Why it matters:", "Fix:")
+# Every label that opens a field line of a finding block.
+BLOCK_FIELD_LABELS = (*REQUIRED_BLOCK_FIELDS, "Class:")
 DEFAULT_BLOCK_SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW")
 BULLET_PREFIX_PATTERN = re.compile(r"^(?:[-*+]\s+)")
 # _finding_header_pattern matches a header through the first digit of its
@@ -645,14 +648,43 @@ def _dismissed_block(block: list[str]) -> DismissedBlock:
     return DismissedBlock(severity, file, line, class_ids[-1] if class_ids else "")
 
 
-def _confirmed_report(report: list[str], rules: dict[str, Any] | None) -> tuple[list[str], list[DismissedBlock], int]:
-    """Return the report lines without dismissed blocks, the dismissed blocks, and the kept block count."""
+def _note_length(block: list[str]) -> int:
+    """Return how many leading lines of a block its note Fix or impact line closes, or zero.
+
+    A note block holds a Fix line that requires no change or an impact line
+    that calls its finding no defect. The count runs through the last
+    labeled field line, the wrapped lines of that field, and the blank lines
+    after them. Text after that blank line, such as an "Out of scope:" note
+    under the last block, stays out of the count.
+    """
+    is_note = any(
+        NO_ACTION_FIX_PATTERN.match(line) or (IMPACT_LABEL_PATTERN.match(line) and SELF_DISMISSAL_PATTERN.search(line))
+        for line in block
+    )
+    if not is_note:
+        return 0
+    end = max(offset for offset, line in enumerate(block) if _field_label(line).startswith(BLOCK_FIELD_LABELS)) + 1
+    while end < len(block) and block[end].strip():
+        end += 1
+    while end < len(block) and not block[end].strip():
+        end += 1
+    return end
+
+
+def _confirmed_report(
+    report: list[str], rules: dict[str, Any] | None, removed_length: Callable[[list[str]], int] = _dismissed_length
+) -> tuple[list[str], list[DismissedBlock], int]:
+    """Return the report lines without dismissed blocks, the dismissed blocks, and the kept block count.
+
+    removed_length returns how many leading lines of a block the removal
+    drops, or zero for a block that stays.
+    """
     kept: list[str] = []
     dismissed: list[DismissedBlock] = []
     position = 0
     blocks = _finding_blocks(report, rules)
     for index, block in blocks:
-        length = _dismissed_length(block)
+        length = removed_length(block)
         if not length:
             continue
         kept.extend(report[position:index])
@@ -723,6 +755,25 @@ def remove_dismissed_findings_counted(response: str, rules: dict[str, Any] | Non
     rule, or retry reads such a block. Text outside the dropped blocks stays
     unchanged.
     """
+    return _remove_blocks(response, rules, _dismissed_length)
+
+
+def remove_note_findings_counted(response: str, rules: dict[str, Any] | None = None) -> DismissalRemoval:
+    """Return the response without note finding blocks or their VERDICT_JSON entries, with the dropped counts.
+
+    A note block holds a Fix line that requires no change or an impact line
+    that calls its finding no defect. validate_response rejects such a
+    block, and the retry lets the model restate a real defect. The engine
+    calls this step only on a retry that still holds note blocks. Text
+    outside the dropped blocks stays unchanged.
+    """
+    return _remove_blocks(response, rules, _note_length)
+
+
+def _remove_blocks(
+    response: str, rules: dict[str, Any] | None, removed_length: Callable[[list[str]], int]
+) -> DismissalRemoval:
+    """Return the response without the blocks removed_length selects or their VERDICT_JSON entries."""
     if len(response.encode("utf-8")) > RESPONSE_LIMIT:
         # validate_response measures the reply the model sent. Removal never
         # shrinks an oversized reply below the limit.
@@ -730,7 +781,7 @@ def remove_dismissed_findings_counted(response: str, rules: dict[str, Any] | Non
     lines = response.split("\n")
     report = _report_lines(lines)
     tail = lines[len(report) :]
-    kept, dismissed, kept_blocks = _confirmed_report(report, rules)
+    kept, dismissed, kept_blocks = _confirmed_report(report, rules, removed_length)
     if not dismissed:
         return DismissalRemoval(response, 0, 0)
     entries_removed = 0

@@ -3,7 +3,7 @@
 A reply that narrates gets one retry. When the retry still narrates and
 passes every other check, the chunk records NEEDS-HUMAN with that reply's
 report and findings. A person decides on the findings. Any other invalid
-reply after the retry still fails the run.
+reply after the retry records NEEDS-HUMAN with no finding.
 """
 
 import json
@@ -57,16 +57,22 @@ class NarrationFallbackTest(unittest.TestCase):
         self.assertEqual(result["verdict"], "NEEDS-HUMAN")
         self.assertEqual(len(self.prompts()), 2)
 
+    def invalid_result(self, problem: str) -> dict:
+        """Run the scripted replies and return the result of a reply that stayed invalid."""
+        result = fixture.run_review.run_mode(self.options())
+        self.assertEqual((result["verdict"], result["findings"]), ("NEEDS-HUMAN", []))
+        self.assertEqual(result["reasons"], [fixture.run_review.INVALID_REPLY_REASON])
+        self.assertIn(problem, self.stored()["chunk_results"][0]["report"])
+        return result
+
     def test_narration_missing_verdict_fails(self):
         self.script(_narrating("APPROVE"), "no verdict here")
-        with self.assertRaisesRegex(fixture.run_review.ReviewError, "invalid response after one retry"):
-            fixture.run_review.run_mode(self.options())
+        self.invalid_result("no VERDICT line at column zero")
 
     def test_narration_invalid_json_fails_run(self):
         broken = NARRATION + "Mode: PR\nVERDICT: APPROVE\nVERDICT_JSON: {not json\n"
         self.script(_narrating("APPROVE"), broken)
-        with self.assertRaisesRegex(fixture.run_review.ReviewError, "invalid response after one retry"):
-            fixture.run_review.run_mode(self.options())
+        self.invalid_result("VERDICT_JSON is not valid JSON")
 
     def test_rejected_narrating_reply_fails(self):
         persona_dir = self.root / "reviewers" / "euler"
@@ -74,8 +80,7 @@ class NarrationFallbackTest(unittest.TestCase):
             "def validate_reply(payload, response, envelope):\n    return ['persona rule']\n", encoding="utf-8"
         )
         self.script(_narrating("APPROVE"), _narrating("APPROVE"))
-        with self.assertRaisesRegex(fixture.run_review.ReviewError, "persona rule"):
-            fixture.run_review.run_mode(self.options())
+        self.invalid_result("persona rule")
 
     def test_narration_then_rejection_fails(self):
         # The first reply narrates. The second reply narrates no line but
@@ -84,9 +89,10 @@ class NarrationFallbackTest(unittest.TestCase):
         (persona_dir / "review_hooks.py").write_text(
             "def validate_reply(payload, response, envelope):\n    return ['persona rule']\n", encoding="utf-8"
         )
-        self.script(_narrating("APPROVE"), fixture._reply("APPROVE"))
-        with self.assertRaisesRegex(fixture.run_review.ReviewError, "invalid response after one retry: persona rule"):
-            fixture.run_review.run_mode(self.options())
+        second = fixture._reply("APPROVE")
+        self.script(_narrating("APPROVE"), second)
+        self.invalid_result("Rejection reason: persona rule")
+        self.assertTrue(self.stored()["chunk_results"][0]["report"].endswith(second))
 
     def test_clean_retry_keeps_own_verdict(self):
         self.script(_narrating("APPROVE"), fixture._reply("APPROVE"))

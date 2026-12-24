@@ -14,6 +14,29 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.1] (2026-12-24)
+
+### Fixed
+- A review reply that stays invalid after its retry ends in a verdict.
+  Thirteen recent review runs in `abuzucom/agents` ended with no verdict
+  on such a reply.
+- `engine/run_review.py` removes note blocks from the retry reply. A note
+  block holds a Fix line that requires no change or an impact line that
+  calls its finding no defect. The engine drops each such block and its
+  VERDICT_JSON entry, and the reply keeps its own verdict when the rest
+  passes every check. A result note counts the removed blocks.
+  `engine/check_review_response.py` gains `remove_note_findings_counted`.
+- Any other reply that stays invalid records NEEDS-HUMAN for its chunk
+  with no finding. The chunk report holds the rejection reason and the
+  rejected reply inside the comment fence. `result.json` stores each
+  rejected reply under the chunk `attempts` key. The run exits 0 and
+  writes no `failure.json`.
+- A model command failure or a persona hook defect still ends the run
+  without a verdict.
+- Add `tests/test_engine_invalid_reply_verdict.py`. Twenty-one existing
+  tests in eight files assert the NEEDS-HUMAN result in place of the
+  failed run.
+
 ## [1.11.0] (2026-12-14)
 
 ### Changed

@@ -84,12 +84,13 @@ class RunPathTest(unittest.TestCase):
         copies = validator.RESPONSE_LIMIT // len(BLOCK) + 1
         oversized = _reply([BLOCK] * copies, [ENTRY])
         self.script(oversized, oversized)
-        with self.assertRaises(run_review.ReviewError) as raised:
-            run_review.run_mode(self.options())
-        attempts = raised.exception.attempts
+        result = run_review.run_mode(self.options())
+        self.assertEqual((result["verdict"], result["findings"]), ("NEEDS-HUMAN", []))
+        attempts = result["chunk_results"][0]["attempts"]
         self.assertEqual([item["problem"] for item in attempts], ["response exceeds the configured limit"] * 2)
         self.assertEqual([item["repeats_removed"] for item in attempts], [0, 0])
-        self.assertTrue(all(item["reply"].count(BLOCK) == copies for item in attempts))
+        # The record cuts each reply to its bound. No repeat removal ran, so the cut text is the reply start.
+        self.assertTrue(all(oversized.startswith(item["reply"]) and BLOCK in item["reply"] for item in attempts))
 
     def test_failed_attempt_counted(self):
         self.script(_reply([BLOCK, BLOCK, REFERRING], [ENTRY, OTHER_ENTRY]), _reply([BLOCK], [ENTRY]))
@@ -106,10 +107,11 @@ class RunPathTest(unittest.TestCase):
     def test_narrating_reference_gets_no_fallback(self):
         narrating = _reply([BLOCK, REFERRING], [ENTRY, OTHER_ENTRY], opening="I traced the value through the module.")
         self.script(narrating, narrating)
-        with self.assertRaises(run_review.ReviewError) as raised:
-            run_review.run_mode(self.options())
-        self.assertIn("refers to another finding", str(raised.exception))
-        self.assertTrue(all("refers to another finding" in item["problem"] for item in raised.exception.attempts))
+        result = run_review.run_mode(self.options())
+        self.assertEqual((result["verdict"], result["findings"]), ("NEEDS-HUMAN", []))
+        chunk = result["chunk_results"][0]
+        self.assertIn("refers to another finding", chunk["report"])
+        self.assertTrue(all("refers to another finding" in item["problem"] for item in chunk["attempts"]))
 
 
 class EvalGradeTest(unittest.TestCase):

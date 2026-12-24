@@ -1,9 +1,10 @@
 """Test the failure record that engine/run_review.py writes when a mode yields no verdict.
 
 A review that fails before a verdict writes failure.json beside the case.
-The record keeps each rejected model reply and its rejection reason, so
-the workflow can post them on the pull request. The run still exits 1 and
-writes no result.json. The check stays failed.
+A model command failure is such a run. It exits 1 and writes no
+result.json. A reply that stays invalid after the retry ends in a
+NEEDS-HUMAN verdict instead. result.json then keeps each rejected model
+reply and its rejection reason under the chunk entry.
 """
 
 import json
@@ -48,22 +49,27 @@ class FailureRecordTest(unittest.TestCase):
     def failure(self) -> dict:
         return json.loads((self.out / "failure.json").read_text(encoding="utf-8"))
 
+    def attempts(self) -> list[dict]:
+        """Return the rejected replies that result.json stores for the one chunk."""
+        result = json.loads((self.out / "result.json").read_text(encoding="utf-8"))
+        return result["chunk_results"][0]["attempts"]
+
     def test_invalid_replies_recorded(self):
         self.script("first reply without verdict", "second reply without verdict")
-        self.assertEqual(self.run_main(), 1)
-        record = self.failure()
+        self.assertEqual(self.run_main(), 0)
+        attempts = self.attempts()
         self.assertEqual(
-            [item["reply"] for item in record["attempts"]],
+            [item["reply"] for item in attempts],
             [
                 "first reply without verdict",
                 "second reply without verdict",
             ],
         )
-        self.assertTrue(all(item["problem"] for item in record["attempts"]))
-        self.assertIn("invalid response after one retry", record["error"])
+        self.assertTrue(all(item["problem"] for item in attempts))
+        self.assertFalse((self.out / "failure.json").exists())
 
     def test_record_names_the_run(self):
-        self.script("no verdict", "no verdict")
+        self.script(7)
         self.run_main()
         record = self.failure()
         self.assertEqual(
@@ -72,7 +78,7 @@ class FailureRecordTest(unittest.TestCase):
         )
 
     def test_failure_writes_no_result(self):
-        self.script("no verdict", "no verdict")
+        self.script(7)
         self.run_main()
         self.assertFalse((self.out / "result.json").exists())
 
@@ -86,7 +92,7 @@ class FailureRecordTest(unittest.TestCase):
     def test_control_characters_removed(self):
         self.script("bad\x07 reply", "bad\x1b reply")
         self.run_main()
-        self.assertEqual([item["reply"] for item in self.failure()["attempts"]], ["bad reply", "bad reply"])
+        self.assertEqual([item["reply"] for item in self.attempts()], ["bad reply", "bad reply"])
 
     def test_valid_run_writes_no_failure(self):
         self.script(fixture._reply("APPROVE"))

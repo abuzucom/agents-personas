@@ -6,10 +6,14 @@ validates each reply. Each reply first loses every repeated finding block
 and VERDICT_JSON entry, so no record shows one finding twice. The result,
 the retry note, and the failure record state how many blocks the engine
 removed. An invalid reply gets one retry with a validation note in the
-system prompt. A second invalid reply fails the run without a
-verdict. The workflow then concludes the check neutral with a warning. It
-never reports success without a verdict. An adapter capacity exit records
-NEEDS-HUMAN for that chunk.
+system prompt. A second reply that still holds note blocks loses them and
+keeps its own verdict when the rest passes. A note block asks for no
+change or calls its finding no defect. Any other second invalid reply
+records NEEDS-HUMAN for that chunk with no finding, and result.json keeps
+the rejected replies. A model command failure or a hook defect still fails
+the run without a verdict. The workflow then concludes the check neutral
+with a warning. It never reports success without a verdict. An adapter
+capacity exit records NEEDS-HUMAN for that chunk.
 
 A chunk BLOCK gets one confirmation run with the same prompt and envelope.
 The BLOCK stands only when that run blocks again with a finding class from
@@ -96,6 +100,15 @@ REPEAT_NOTE = (
     "The engine removed each copy. Report each defect once, in one block."
 )
 REPEAT_RESULT_NOTE = "The engine removed {count} repeated finding block(s) from the model replies before validation."
+NOTE_RESULT_NOTE = (
+    "The engine removed {count} finding block(s) that stated no defect or no required change after the retry."
+)
+# Reasons reach the comment and the check summary outside a fence. This one
+# holds no model or persona text. The rejection reason and the rejected reply
+# sit in the chunk report, which the comment fences.
+INVALID_REPLY_REASON = (
+    "invalid response after one retry: the chunk report holds the rejection reason and the rejected reply"
+)
 
 
 class ReviewError(RuntimeError):
@@ -157,6 +170,12 @@ class ChunkResult:
     # The number of repeated finding blocks the engine removed from the
     # replies behind this chunk before validation.
     repeats_removed: int = 0
+    # The number of note blocks the engine removed from the retry reply
+    # behind this chunk.
+    notes_removed: int = 0
+    # Each rejected reply with its rejection reason, for a chunk whose retry
+    # stayed invalid. result.json stores them under the chunk entry.
+    attempts: list[dict] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -166,6 +185,18 @@ class NarratedReply:
     response: str
     usage_path: Path
     repeats_removed: int = 0
+
+
+@dataclass(frozen=True)
+class ReplyChecks:
+    """The validation inputs that every reply of one chunk shares."""
+
+    case_path: Path
+    json_mode: str | None
+    finding_rules: dict | None
+    persona_dir: Path | None
+    require_coverage: bool
+    ignore_paths: tuple[str, ...]
 
 
 def adapter_command(options: RunOptions) -> tuple[list[str], dict]:
@@ -338,7 +369,11 @@ def review_chunk(
     require_coverage: bool = False,
     ignore_paths: tuple[str, ...] = (),
 ) -> ChunkResult:
-    """Review one envelope with at most one retry after an invalid reply."""
+    """Review one envelope with at most one retry after an invalid reply.
+
+    Every reply ends in a verdict. A retry that stays invalid goes to
+    settle_rejected_reply.
+    """
     work = case_path.parent
     stem = f"{case_path.stem}.{run_name}" if run_name else case_path.stem
     note = ""
@@ -384,11 +419,95 @@ def review_chunk(
         return ChunkResult(
             verdict, payload["findings"], response, read_usage(usage_path), repeats_removed=removed_total
         )
+    return settle_rejected_reply(
+        NarratedReply(response, usage_path, removed_total),
+        narrated,
+        ReplyChecks(case_path, json_mode, finding_rules, persona_dir, require_coverage, ignore_paths),
+        problem,
+        attempts,
+    )
+
+
+def settle_rejected_reply(
+    rejected: NarratedReply, narrated: NarratedReply | None, checks: ReplyChecks, problem: str, attempts: list[dict]
+) -> ChunkResult:
+    """Return the chunk result of a retry reply that failed validation.
+
+    A reply that failed only on narration or coverage keeps its findings
+    under NEEDS-HUMAN. A reply with note blocks loses them and keeps its own
+    verdict when the rest passes. Any other reply records NEEDS-HUMAN with
+    no finding, so a person reads the rejected reply. A hook defect still
+    raises ReviewError.
+    """
     if narrated is not None:
-        return narration_fallback(
-            narrated, case_path, json_mode, finding_rules, persona_dir, problem, attempts, ignore_paths
+        try:
+            return narration_fallback(
+                narrated,
+                checks.case_path,
+                checks.json_mode,
+                checks.finding_rules,
+                checks.persona_dir,
+                problem,
+                attempts,
+                checks.ignore_paths,
+            )
+        except ReviewError as error:
+            if not isinstance(error.__cause__, check_review_response.ResponseError):
+                raise
+            problem = f"{problem}; {error.__cause__}"[:MAX_PROBLEM_CHARS]
+    salvaged = salvage_note_reply(rejected, checks)
+    if salvaged is not None:
+        return salvaged
+    report = f"Rejection reason: {problem}\n\nRejected reply:\n{rejected.response}"
+    return ChunkResult(
+        "NEEDS-HUMAN",
+        [],
+        review_output.clean_text(report, MAX_FAILURE_REPLY_CHARS),
+        read_usage(rejected.usage_path),
+        INVALID_REPLY_REASON,
+        repeats_removed=rejected.repeats_removed,
+        attempts=attempts,
+    )
+
+
+def salvage_note_reply(rejected: NarratedReply, checks: ReplyChecks) -> ChunkResult | None:
+    """Return the result of a rejected retry reply without its note blocks, or None.
+
+    The retry already asked the model to restate each note block as a defect
+    or to remove it. A block that still asks for no change states no
+    finding. The reply keeps its own verdict when the rest passes every
+    engine and persona check. None means the reply holds no note block or
+    stays invalid without them.
+    """
+    removal = check_review_response.remove_note_findings_counted(rejected.response, checks.finding_rules)
+    if not removal.blocks_removed:
+        return None
+    try:
+        verdict, payload = validate_reply(
+            removal.response,
+            checks.case_path,
+            checks.json_mode,
+            checks.finding_rules,
+            checks.persona_dir,
+            require_coverage=checks.require_coverage,
+            ignore_paths=checks.ignore_paths,
         )
-    raise ReviewError(f"invalid response after one retry: {problem}", attempts)
+    except check_review_response.ResponseError:
+        return None
+    # A reply without finding blocks passes the entry count check with any
+    # entry count. An entry the removal could not pair with its note block
+    # would then post a finding that no block states.
+    blocks = check_review_response.finding_block_count(removal.response.split("\n"), checks.finding_rules)
+    if len(payload["findings"]) != blocks:
+        return None
+    return ChunkResult(
+        verdict,
+        payload["findings"],
+        removal.response,
+        read_usage(rejected.usage_path),
+        repeats_removed=rejected.repeats_removed,
+        notes_removed=removal.blocks_removed,
+    )
 
 
 def narration_fallback(
@@ -540,12 +659,13 @@ def confirm_block(first: ChunkResult, confirmation: ChunkResult, persona_dir: Pa
         confirmation.findings, second_canonical
     )
     removed = first.repeats_removed + confirmation.repeats_removed
+    notes = first.notes_removed + confirmation.notes_removed
     if confirmation.verdict == "BLOCK" and repeated:
-        return ChunkResult("BLOCK", findings, report, usage, first.reason, runs, removed)
+        return ChunkResult("BLOCK", findings, report, usage, first.reason, runs, removed, notes)
     reason = (
         f"BLOCK not confirmed: the confirmation run returned {confirmation.verdict} without a repeated finding class"
     )
-    return ChunkResult("NEEDS-HUMAN", findings, report, usage, reason, runs, removed)
+    return ChunkResult("NEEDS-HUMAN", findings, report, usage, reason, runs, removed, notes, confirmation.attempts)
 
 
 def run_record(label: str, result: ChunkResult) -> RunRecord:
@@ -571,6 +691,12 @@ def repeat_notes(results: list[ChunkResult]) -> list[str]:
     """Return the result note that counts removed repeated blocks, or no note."""
     removed = sum(item.repeats_removed for item in results)
     return [REPEAT_RESULT_NOTE.format(count=removed)] if removed else []
+
+
+def note_removal_notes(results: list[ChunkResult]) -> list[str]:
+    """Return the result note that counts removed note blocks, or no note."""
+    removed = sum(item.notes_removed for item in results)
+    return [NOTE_RESULT_NOTE.format(count=removed)] if removed else []
 
 
 def sum_usage(results: list[ChunkResult]) -> dict:
@@ -706,7 +832,8 @@ def run_mode(options: RunOptions) -> dict:
         "verdict": verdict,
         "reasons": reasons + [item.reason for item in results if item.reason],
         "notes": reviewers.option_notes(manifest, reviewers.trusted_option_values(manifest, persona_options))
-        + repeat_notes(results),
+        + repeat_notes(results)
+        + note_removal_notes(results),
         "chunk_results": [
             {
                 "name": Path(chunk["envelope"]).stem,
@@ -715,6 +842,7 @@ def run_mode(options: RunOptions) -> dict:
                 "reason": item.reason,
             }
             | ({"runs": item.runs} if item.runs else {})
+            | ({"attempts": clean_attempts(item.attempts)} if item.attempts else {})
             for chunk, item in zip(case["chunks"], results, strict=True)
         ],
         "findings": [finding for item in results for finding in item.findings],
@@ -730,6 +858,18 @@ def run_mode(options: RunOptions) -> dict:
     return result
 
 
+def clean_attempts(attempts: list[dict]) -> list[dict]:
+    """Return rejected replies without control characters and cut to the record bounds."""
+    return [
+        {
+            "reply": review_output.clean_text(item.get("reply", ""), MAX_FAILURE_REPLY_CHARS),
+            "problem": review_output.clean_text(item.get("problem", ""), MAX_PROBLEM_CHARS),
+            "repeats_removed": item.get("repeats_removed", 0),
+        }
+        for item in attempts
+    ]
+
+
 def write_failure_record(options: RunOptions, error: Exception) -> None:
     """Write failure.json for a mode that ended without a verdict.
 
@@ -739,14 +879,7 @@ def write_failure_record(options: RunOptions, error: Exception) -> None:
     write failure only warns: the run already exits 1 on the original
     error.
     """
-    attempts = [
-        {
-            "reply": review_output.clean_text(item.get("reply", ""), MAX_FAILURE_REPLY_CHARS),
-            "problem": review_output.clean_text(item.get("problem", ""), MAX_PROBLEM_CHARS),
-            "repeats_removed": item.get("repeats_removed", 0),
-        }
-        for item in getattr(error, "attempts", [])
-    ]
+    attempts = clean_attempts(getattr(error, "attempts", []))
     record = {
         "persona": options.persona,
         "mode": options.mode,
