@@ -65,6 +65,15 @@ CONTEXT_OVERFLOW_MARKERS = (
 # The workflow reads this exit code as "no configured model can hold the
 # review input" and records a NEEDS-HUMAN verdict instead of failing.
 CAPACITY_EXIT_CODE = 3
+# The stop reason each protocol reports for a reply cut at the output token limit.
+TRUNCATION_STOP_REASONS = {
+    "ollama": "length",
+    "openai-compatible": "length",
+    "anthropic": "max_tokens",
+    "google": "MAX_TOKENS",
+}
+# The response list and the field that hold the Google stop reason.
+STOP_FIELDS_GOOGLE = ("candidates", "finishReason")
 ALLOWED_PROTOCOLS = {"ollama", "openai-compatible", "anthropic", "google"}
 # Temperature 0 still lets a provider sample differently between runs. Ollama,
 # OpenAI-compatible, and Google requests carry this fixed seed. The Anthropic
@@ -402,8 +411,12 @@ def _conversation(case_text: str, retry: RetryTurn | None) -> list[dict[str, str
     The first request holds the review case alone. A retry adds the
     rejected reply as the assistant turn and the rejection note as the last
     user turn. Each user turn ends with the engine reminder, so the last
-    text the model reads names the report contract.
+    text the model reads names the report contract. A reply cut before any
+    report text is blank, and providers reject a blank assistant turn. The
+    note then joins the single user turn.
     """
+    if retry is not None and not retry.reply.strip():
+        return [{"role": "user", "content": f"{case_text}\n\n{retry.note}{REPORT_REMINDER}"}]
     turns = [{"role": "user", "content": case_text + REPORT_REMINDER}]
     if retry is not None:
         turns.append({"role": "assistant", "content": retry.reply})
@@ -531,6 +544,36 @@ def _extract_text(protocol: str, result: dict[str, Any]) -> str:
     return text
 
 
+def _stop_reason(protocol: str, result: dict[str, Any]) -> object:
+    """Return the provider's reason for ending the reply, or None when absent."""
+    if protocol == "ollama":
+        return result.get("done_reason")
+    if protocol == "anthropic":
+        return result.get("stop_reason")
+    list_key, reason_key = ("choices", "finish_reason") if protocol == "openai-compatible" else STOP_FIELDS_GOOGLE
+    items = result.get(list_key)
+    first = items[0] if isinstance(items, list) and items else None
+    return first.get(reason_key) if isinstance(first, dict) else None
+
+
+def is_truncated(protocol: str, result: dict[str, Any]) -> bool:
+    """Return whether the provider cut the reply at the output token limit."""
+    return _stop_reason(protocol, result) == TRUNCATION_STOP_REASONS[protocol]
+
+
+def _truncated_text(protocol: str, result: dict[str, Any]) -> str:
+    """Return the text of a truncated reply, or an empty string when the cut left none.
+
+    A reasoning model can spend the whole output cap before any report
+    text. The engine then rejects the empty reply as truncated and retries,
+    so the cut is no provider failure.
+    """
+    try:
+        return _extract_text(protocol, result)
+    except ProviderError:
+        return ""
+
+
 def _retry_delay_seconds(retry_after: str | None) -> float:
     """Return a bounded delay before the single retry.
 
@@ -616,7 +659,12 @@ def _send(
     for attempt in range(2):
         result, retry_status, retry_after = _request_once(request)
         if retry_status is None:
-            return _extract_text(profile["protocol"], result), extract_usage(profile, result)
+            protocol = profile["protocol"]
+            usage = extract_usage(profile, result)
+            if is_truncated(protocol, result):
+                # The usage file carries the mark to the engine, which rejects the reply.
+                return _truncated_text(protocol, result), {**usage, "truncated": True}
+            return _extract_text(protocol, result), usage
         if attempt == 0:
             time.sleep(_retry_delay_seconds(retry_after))
     raise ProviderError("provider request failed after one retry")

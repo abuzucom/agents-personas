@@ -105,6 +105,13 @@ class RetryTurnTest(unittest.TestCase):
             with self.subTest(protocol=protocol):
                 self.assertEqual(_turns(protocol, None), [("user", "CASE" + call_model.REPORT_REMINDER)])
 
+    def test_blank_reply_joins_user_turn(self):
+        retry = call_model.RetryTurn("  \n", NOTE)
+        expected = [("user", f"CASE\n\n{NOTE}{call_model.REPORT_REMINDER}")]
+        for protocol in sorted(call_model.ALLOWED_PROTOCOLS):
+            with self.subTest(protocol=protocol):
+                self.assertEqual(_turns(protocol, retry), expected)
+
     def test_main_reads_retry_files(self):
         sent: list[dict] = []
 

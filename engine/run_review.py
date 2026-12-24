@@ -105,6 +105,12 @@ REPEAT_NOTE = (
     "Engine note: the previous response printed {count} finding block(s) more than once. "
     "The engine removed each copy. Report each defect once, in one block."
 )
+# The adapter marks a reply that the provider cut at the output token limit.
+# The cut reply can still end in a verdict line, so the mark alone rejects it.
+TRUNCATED_PROBLEM = (
+    "the reply stopped at the output token limit before the report ended. Write a shorter report. "
+    "Keep each finding block to its required fields. End with the VERDICT line and the VERDICT_JSON line"
+)
 REPEAT_RESULT_NOTE = "The engine removed {count} repeated finding block(s) from the model replies before validation."
 NOTE_RESULT_NOTE = (
     "The engine removed {count} finding block(s) that stated no defect or no required change after the retry."
@@ -437,6 +443,8 @@ def review_chunk(
         # A block that its own Class line marks dismissed states no finding and never reaches validation.
         response = check_review_response.remove_dismissed_findings(response, finding_rules)
         try:
+            if read_usage(usage_path).get("truncated") is True:
+                raise check_review_response.ResponseError(TRUNCATED_PROBLEM)
             verdict, payload = validate_reply(
                 response,
                 case_path,

@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.12.0] (2026-12-24)
+## [1.13.0] (2026-12-24)
 
 ### Added
 - The retry request shows the model its rejected reply. The earlier retry
@@ -29,6 +29,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `engine/run_model_command.py` forwards both variables. A caller adapter
   may ignore both.
 - Add `tests/test_engine_retry_turns.py`.
+- The adapter names a reply that the provider cut at the output token
+  limit. `engine/call_model.py` reads the stop reason of each protocol
+  and writes `"truncated": true` to the usage file. `engine/run_review.py`
+  rejects such a reply with a problem that names the limit. The retry
+  asks for a shorter report.
+- A reply cut before any report text counts as an invalid reply. The
+  adapter returned a provider failure for that case, and the run ended
+  without a verdict.
+- Add `tests/test_engine_truncated_reply.py`.
 
 ### Changed
 - Raise `max_output_tokens` of the `ollama-large` profile in
