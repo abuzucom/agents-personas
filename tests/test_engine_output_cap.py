@@ -29,7 +29,10 @@ class OutputCapTest(unittest.TestCase):
             return fixture._FakeResponse("reply")
 
         environment = {"MODEL_API_KEY": "synthetic", "MODEL_PROVIDER": LARGE_PROFILE}
-        with patch.dict("os.environ", environment, clear=False), patch.object(call_model, "open_https", fake_open_https):
+        with (
+            patch.dict("os.environ", environment, clear=False),
+            patch.object(call_model, "open_https", fake_open_https),
+        ):
             call_model.call_model_with_usage("p", "PR", "c")
         return bodies[0]
 

@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.16.1] (2026-12-24)
+## [1.16.2] (2026-12-24)
 
 ### Added
 - The retry request shows the model its rejected reply. The earlier retry
@@ -84,6 +84,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   second adapter limit. Add `tests/test_engine_request_timeout.py`.
 
 ### Fixed
+- A `required_verdict` hook result that is no string fails the run with
+  the hook error. A list result raised `TypeError` in the rank lookup.
+- Apply the `ruff format` layout to `tests/test_engine_output_cap.py`
+  and `tests/test_engine_report_contract.py`. The `lint-code` check
+  failed on both.
 - Remove an unused import from `tests/test_engine_truncated_reply.py`
   and bound one split in `tests/test_engine_verdict_raise.py`. The
   `lint-code` check failed on both.

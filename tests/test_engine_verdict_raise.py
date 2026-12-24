@@ -96,6 +96,14 @@ class VerdictRaiseTest(unittest.TestCase):
         with self.assertRaisesRegex(run_review.ReviewError, "required_verdict returned the unknown verdict"):
             run_review.run_mode(self.options())
 
+    def test_list_required_verdict_fails(self):
+        # A list is unhashable, so a rank lookup on it would raise TypeError in place of the hook error.
+        tail = "def required_verdict(payload, envelope):\n    return _expected(payload)"
+        self.write_hooks(HOOKS_SOURCE.replace(tail, tail.replace("_expected(payload)", "[_expected(payload)]")))
+        self.script(MILD, MILD)
+        with self.assertRaisesRegex(run_review.ReviewError, "required_verdict returned the unknown verdict"):
+            run_review.run_mode(self.options())
+
 
 class VerdictRewriteTest(unittest.TestCase):
     """with_verdict rewrites the final VERDICT line and the VERDICT_JSON verdict."""

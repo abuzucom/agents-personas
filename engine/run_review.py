@@ -561,11 +561,11 @@ def raised_reply(reply: str, checks: ReplyChecks) -> str | None:
     if not present or required is None:
         return None
     ranks = review_output.VERDICT_RANK
-    if required not in ranks:
+    if not isinstance(required, str) or required not in ranks:
         raise ReviewError(f"persona hook required_verdict returned the unknown verdict {required!r}")
     if ranks[required] <= ranks[verdict]:
         return None
-    return check_review_response.with_verdict(reply, str(required))
+    return check_review_response.with_verdict(reply, required)
 
 
 def validated_repair(

@@ -71,7 +71,9 @@ class ReportContractTextTest(unittest.TestCase):
         block = _example_block()
         finding = {"severity": "HIGH", "file": "app/db.py", "line": 12, "title": "Query built from request text"}
         payload = json.dumps({"mode": "PR", "verdict": "BLOCK", "findings": [finding]})
-        reply = f"Mode: PR\nScope: app/db.py\nUnseen: callers\n\n{block}\n\nVERDICT: BLOCK - one\nVERDICT_JSON: {payload}\n"
+        reply = (
+            f"Mode: PR\nScope: app/db.py\nUnseen: callers\n\n{block}\n\nVERDICT: BLOCK - one\nVERDICT_JSON: {payload}\n"
+        )
         self.assertEqual(validator.finding_block_count(reply.split("\n"), None), 1)
         self.assertEqual(validator.validate_response(reply, "PR", require_coverage=True)[0], "BLOCK")
 
