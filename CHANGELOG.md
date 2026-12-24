@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.13.0] (2026-12-24)
+## [1.14.0] (2026-12-24)
 
 ### Added
 - The retry request shows the model its rejected reply. The earlier retry
@@ -38,6 +38,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   adapter returned a provider failure for that case, and the run ended
   without a verdict.
 - Add `tests/test_engine_truncated_reply.py`.
+- The engine raises a verdict that stays below the persona tier minimum
+  after the retry. Three review runs in `abuzucom/agents` ended with
+  NEEDS-HUMAN where the Euler tiers required BLOCK. A persona can define
+  the `required_verdict(payload, envelope)` hook. The raised reply must
+  pass every engine and persona check. A raised BLOCK still gets its
+  confirmation run. A verdict above the minimum stays invalid. A result
+  note counts the raised replies.
+- `engine/check_review_response.py` gains `read_verdict` and
+  `with_verdict`. `reviewers/euler/review_hooks.py` defines the hook.
+  `engine/run_hook.py` accepts the hook name.
+- A truncated reply gets no engine repair.
+- Add `tests/test_engine_verdict_raise.py`.
 
 ### Changed
 - Raise `max_output_tokens` of the `ollama-large` profile in

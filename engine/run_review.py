@@ -115,6 +115,9 @@ REPEAT_RESULT_NOTE = "The engine removed {count} repeated finding block(s) from 
 NOTE_RESULT_NOTE = (
     "The engine removed {count} finding block(s) that stated no defect or no required change after the retry."
 )
+VERDICT_RAISE_RESULT_NOTE = (
+    "The engine raised the verdict of {count} model reply(ies) to the minimum that the persona tiers require."
+)
 # Reasons reach the comment and the check summary outside a fence. This one
 # holds no model or persona text. The rejection reason and the rejected reply
 # sit in the chunk report, which the comment fences.
@@ -188,6 +191,9 @@ class ChunkResult:
     # Each rejected reply with its rejection reason, for a chunk whose retry
     # stayed invalid. result.json stores them under the chunk entry.
     attempts: list[dict] = field(default_factory=list)
+    # The number of model runs behind this chunk whose verdict the engine
+    # raised to the persona tier minimum.
+    verdicts_raised: int = 0
 
 
 @dataclass(frozen=True)
@@ -501,9 +507,10 @@ def settle_rejected_reply(
             if not isinstance(error.__cause__, check_review_response.ResponseError):
                 raise
             problem = f"{problem}; {error.__cause__}"[:MAX_PROBLEM_CHARS]
-    salvaged = salvage_note_reply(rejected, checks)
-    if salvaged is not None:
-        return salvaged
+    # A reply that the provider cut is incomplete. No repair makes it a whole report.
+    repaired = None if problem == TRUNCATED_PROBLEM else repair_rejected_reply(rejected, checks)
+    if repaired is not None:
+        return repaired
     report = f"Rejection reason: {problem}\n\nRejected reply:\n{rejected.response}"
     return ChunkResult(
         "NEEDS-HUMAN",
@@ -516,21 +523,58 @@ def settle_rejected_reply(
     )
 
 
-def salvage_note_reply(rejected: NarratedReply, checks: ReplyChecks) -> ChunkResult | None:
-    """Return the result of a rejected retry reply without its note blocks, or None.
+def repair_rejected_reply(rejected: NarratedReply, checks: ReplyChecks) -> ChunkResult | None:
+    """Return the result of a rejected retry reply after the engine repairs, or None.
 
-    The retry already asked the model to restate each note block as a defect
-    or to remove it. A block that still asks for no change states no
-    finding. The reply keeps its own verdict when the rest passes every
-    engine and persona check. None means the reply holds no note block or
-    stays invalid without them.
+    The retry already asked the model to correct the reply. Two repairs
+    remain, and each changes only what the engine can decide alone. A note
+    block asks for no change and states no finding, so the engine removes
+    it. A verdict below the persona tier minimum rises to that minimum.
+    The repaired reply must pass every engine and persona check. None
+    means no repair applies or the reply stays invalid.
     """
     removal = check_review_response.remove_note_findings_counted(rejected.response, checks.finding_rules)
-    if not removal.blocks_removed:
+    notes_removed = removal.blocks_removed
+    repaired = validated_repair(removal.response, rejected, checks, notes_removed) if notes_removed else None
+    if repaired is not None:
+        return repaired
+    raised = raised_reply(removal.response, checks)
+    if raised is None:
         return None
+    return validated_repair(raised, rejected, checks, notes_removed, verdicts_raised=1)
+
+
+def raised_reply(reply: str, checks: ReplyChecks) -> str | None:
+    """Return the reply with its verdict raised to the persona tier minimum, or None.
+
+    The persona required_verdict hook derives the minimum from the findings
+    of the reply. A verdict at or above the minimum stays as written, so
+    the engine never lowers a verdict. None also covers a reply without a
+    readable verdict and a persona without the hook.
+    """
+    try:
+        verdict, payload = check_review_response.read_verdict(reply)
+    except check_review_response.ResponseError:
+        return None
+    sent = json.loads(checks.case_path.read_text(encoding="utf-8"))
+    present, required = call_hook(checks.persona_dir, "required_verdict", [payload, sent])
+    if not present or required is None:
+        return None
+    ranks = review_output.VERDICT_RANK
+    if required not in ranks:
+        raise ReviewError(f"persona hook required_verdict returned the unknown verdict {required!r}")
+    if ranks[required] <= ranks[verdict]:
+        return None
+    return check_review_response.with_verdict(reply, str(required))
+
+
+def validated_repair(
+    reply: str, rejected: NarratedReply, checks: ReplyChecks, notes_removed: int, verdicts_raised: int = 0
+) -> ChunkResult | None:
+    """Return the chunk result of a repaired reply that passes every check, or None."""
     try:
         verdict, payload = validate_reply(
-            removal.response,
+            reply,
             checks.case_path,
             checks.json_mode,
             checks.finding_rules,
@@ -543,16 +587,17 @@ def salvage_note_reply(rejected: NarratedReply, checks: ReplyChecks) -> ChunkRes
     # A reply without finding blocks passes the entry count check with any
     # entry count. An entry the removal could not pair with its note block
     # would then post a finding that no block states.
-    blocks = check_review_response.finding_block_count(removal.response.split("\n"), checks.finding_rules)
-    if len(payload["findings"]) != blocks:
+    blocks = check_review_response.finding_block_count(reply.split("\n"), checks.finding_rules)
+    if notes_removed and len(payload["findings"]) != blocks:
         return None
     return ChunkResult(
         verdict,
         payload["findings"],
-        removal.response,
+        reply,
         read_usage(rejected.usage_path),
         repeats_removed=rejected.repeats_removed,
-        notes_removed=removal.blocks_removed,
+        notes_removed=notes_removed,
+        verdicts_raised=verdicts_raised,
     )
 
 
@@ -706,12 +751,15 @@ def confirm_block(first: ChunkResult, confirmation: ChunkResult, persona_dir: Pa
     )
     removed = first.repeats_removed + confirmation.repeats_removed
     notes = first.notes_removed + confirmation.notes_removed
+    raised = first.verdicts_raised + confirmation.verdicts_raised
     if confirmation.verdict == "BLOCK" and repeated:
-        return ChunkResult("BLOCK", findings, report, usage, first.reason, runs, removed, notes)
+        return ChunkResult("BLOCK", findings, report, usage, first.reason, runs, removed, notes, verdicts_raised=raised)
     reason = (
         f"BLOCK not confirmed: the confirmation run returned {confirmation.verdict} without a repeated finding class"
     )
-    return ChunkResult("NEEDS-HUMAN", findings, report, usage, reason, runs, removed, notes, confirmation.attempts)
+    return ChunkResult(
+        "NEEDS-HUMAN", findings, report, usage, reason, runs, removed, notes, confirmation.attempts, raised
+    )
 
 
 def run_record(label: str, result: ChunkResult) -> RunRecord:
@@ -743,6 +791,12 @@ def note_removal_notes(results: list[ChunkResult]) -> list[str]:
     """Return the result note that counts removed note blocks, or no note."""
     removed = sum(item.notes_removed for item in results)
     return [NOTE_RESULT_NOTE.format(count=removed)] if removed else []
+
+
+def verdict_raise_notes(results: list[ChunkResult]) -> list[str]:
+    """Return the result note that counts raised verdicts, or no note."""
+    raised = sum(item.verdicts_raised for item in results)
+    return [VERDICT_RAISE_RESULT_NOTE.format(count=raised)] if raised else []
 
 
 def sum_usage(results: list[ChunkResult]) -> dict:
@@ -879,7 +933,8 @@ def run_mode(options: RunOptions) -> dict:
         "reasons": reasons + [item.reason for item in results if item.reason],
         "notes": reviewers.option_notes(manifest, reviewers.trusted_option_values(manifest, persona_options))
         + repeat_notes(results)
-        + note_removal_notes(results),
+        + note_removal_notes(results)
+        + verdict_raise_notes(results),
         "chunk_results": [
             {
                 "name": Path(chunk["envelope"]).stem,

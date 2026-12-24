@@ -111,6 +111,14 @@ class TruncatedRunTest(unittest.TestCase):
         self.assertEqual((result["verdict"], result["findings"]), ("NEEDS-HUMAN", []))
         self.assertIn("output token limit", result["chunk_results"][0]["report"])
 
+    def test_truncated_reply_gets_no_repair(self):
+        # Without the stop reason this reply would pass, so a repair could accept a cut report.
+        cut = {"reply": fixture._reply("APPROVE"), "truncated": True}
+        self.script(cut, cut)
+        result = run_review.run_mode(self.options())
+        self.assertEqual(result["verdict"], "NEEDS-HUMAN")
+        self.assertEqual(result["reasons"], [run_review.INVALID_REPLY_REASON])
+
 
 if __name__ == "__main__":
     unittest.main()

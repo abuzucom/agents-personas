@@ -23,6 +23,8 @@ VERDICT_PATTERN = re.compile(r"^VERDICT:\s*(APPROVE|BLOCK|NEEDS-HUMAN)(?:\s+-\s+
 VERDICT_PREFIX = "VERDICT:"
 VERDICT_JSON_PREFIX = "VERDICT_JSON:"
 REQUIRED_JSON_KEYS = frozenset({"verdict", "findings"})
+# The justification of a VERDICT line that the engine raised to the persona tier minimum.
+VERDICT_RAISE_JUSTIFICATION = "raised from {previous} by the review engine"
 RESPONSE_LIMIT = 1_000_000
 # A bare "i" or "we" opener is narration unless a period follows, as in
 # "i.e.". Section labels such as "Trace:" or "Inspect results:" are
@@ -245,6 +247,32 @@ def _parse_json_line(lines: list[str]) -> dict[str, Any]:
     if json_index != _verdict_indexes(lines)[-1] + 1:
         raise ResponseError("VERDICT_JSON must immediately follow the final VERDICT line")
     return payload
+
+
+def read_verdict(response: str) -> tuple[str, dict[str, Any]]:
+    """Return the final verdict and the VERDICT_JSON object of a reply, without any other check.
+
+    A reply without a well-formed VERDICT line directly above a final
+    VERDICT_JSON object raises ResponseError.
+    """
+    lines = response.split("\n")
+    return _last_verdict(lines), _parse_json_line(lines)
+
+
+def with_verdict(response: str, verdict: str) -> str:
+    """Return the reply with its final VERDICT line and its VERDICT_JSON verdict set to verdict.
+
+    The engine raises a verdict that sits below the minimum the persona
+    tiers require. The new VERDICT line names the earlier verdict, so the
+    report shows the raise. Every line above the VERDICT line stays
+    unchanged.
+    """
+    previous, payload = read_verdict(response)
+    lines = response.split("\n")
+    index = _verdict_indexes(lines)[-1]
+    lines[index] = f"{VERDICT_PREFIX} {verdict} - {VERDICT_RAISE_JUSTIFICATION.format(previous=previous)}"
+    lines[index + 1] = f"{VERDICT_JSON_PREFIX} {json.dumps({**payload, 'verdict': verdict})}"
+    return "\n".join(lines)
 
 
 def process_narration_lines(response: str) -> list[int]:
