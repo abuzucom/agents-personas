@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.14.0] (2026-12-24)
+## [1.15.0] (2026-12-24)
 
 ### Added
 - The retry request shows the model its rejected reply. The earlier retry
@@ -50,8 +50,17 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `engine/run_hook.py` accepts the hook name.
 - A truncated reply gets no engine repair.
 - Add `tests/test_engine_verdict_raise.py`.
+- A provider profile can set `"reasoning": true`. `engine/call_model.py`
+  then sends `think: true` to Ollama and reads the reply text alone. The
+  reasoning text never joins the report. Only the Ollama protocol accepts
+  the setting. Add `tests/test_engine_reasoning_setting.py`.
 
 ### Changed
+- Turn reasoning on for the `ollama-large` profile in
+  `engine/model_providers.json`. The report contract forbids
+  deliberation in the report, and seven review runs stored notes in
+  finding blocks. No eval result backs the setting yet. Each request can
+  run longer and spend more output tokens.
 - Raise `max_output_tokens` of the `ollama-large` profile in
   `engine/model_providers.json` from 16384 to 32768. Reasoning tokens
   and report tokens share that cap. Add

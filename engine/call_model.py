@@ -341,6 +341,25 @@ def format_note(profile: dict[str, Any]) -> str:
     return note
 
 
+def reasoning_enabled(profile: dict[str, Any]) -> bool:
+    """Return whether the profile asks the provider for a separate reasoning channel.
+
+    The report contract forbids deliberation in the report. A model
+    without a reasoning channel can store its notes in finding blocks
+    instead. The provider returns the reasoning apart from the reply, and
+    the adapter reads the reply alone. Reasoning tokens count against
+    max_output_tokens. Only the Ollama request carries the setting.
+    """
+    if "reasoning" not in profile:
+        return False
+    enabled = profile["reasoning"]
+    if not isinstance(enabled, bool):
+        raise ProviderError("provider reasoning must be true or false")
+    if enabled and profile["protocol"] != "ollama":
+        raise ProviderError("provider reasoning is supported for the ollama protocol only")
+    return enabled
+
+
 def _input_budget(profile: dict[str, Any]) -> int | None:
     """Return the profile's input token budget, or None when unset."""
     budget = profile.get("max_input_tokens")
@@ -445,6 +464,7 @@ def _build_request(
     note = format_note(profile)
     if note:
         system_prompt = f"{system_prompt}\n{note}"
+    reasoning = reasoning_enabled(profile)
     turns = _conversation(case_text, retry)
     messages = _message_payload(system_prompt, turns)
     if protocol == "ollama":
@@ -453,7 +473,7 @@ def _build_request(
             "model": model,
             "messages": messages,
             "stream": False,
-            "think": False,
+            "think": reasoning,
             "options": {"temperature": 0, "seed": REVIEW_SEED, "num_predict": max_tokens},
         }
     elif protocol == "openai-compatible":
