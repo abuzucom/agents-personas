@@ -14,7 +14,16 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.11.1] (2026-12-24)
+## [1.11.3] (2026-12-24)
+
+### Changed
+- Raise `max_output_tokens` of the `ollama-large` profile in
+  `engine/model_providers.json` from 16384 to 32768. Reasoning tokens
+  and report tokens share that cap. Add
+  `tests/test_engine_output_cap.py`.
+- Raise the provider request timeout in `engine/call_model.py` from 180
+  to 360 seconds. Four requests and two retry delays still fit the 1800
+  second adapter limit. Add `tests/test_engine_request_timeout.py`.
 
 ### Fixed
 - A review reply that stays invalid after its retry ends in a verdict.
