@@ -14,6 +14,20 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.16.3] (2026-12-25)
+
+### Fixed
+- Add `tests/test_gate_operand_branches.py`. The hook coverage step of
+  `check-sync` reported five unreached statements in
+  `hooks/_gate_core.py` and `hooks/reinject_agents_policy.py`. The new
+  cases reach every branch of the five named functions. An earlier test
+  failure had stopped that step before this report.
+- `BrokerStateTest` in `tests/test_pi_broker.py` pins once per class.
+  Six tests copy the class pin into a per-test state directory. One pin
+  takes about 75 seconds on the Windows runner, and eight pins passed
+  the 300 second shard limit in `tests-windows`. The two tests that
+  assert on the pin still run a separate pin. No assertion changes.
+
 ## [1.16.2] (2026-12-24)
 
 ### Added
