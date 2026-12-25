@@ -65,8 +65,8 @@ side.
 - A caller repository may use SHA-1 or SHA-256 object IDs. The review
   workflow and the engine accept a pull request revision of 40 or 64
   hexadecimal characters. The length must match the object format of the
-  reviewed repository. `personas_ref` stays a 40-character commit SHA of
-  this repository.
+  reviewed repository. `personas_ref` accepts both lengths too. This
+  repository uses SHA-1. Its commits hold 40 characters.
 - Pass the provider key as the `MODEL_API_KEY` secret.
 - `examples/always-on-caller.yml` runs foucault and euler on every pull
   request after CI.

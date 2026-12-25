@@ -32,6 +32,10 @@ def _workflow(ref: str) -> str:
     return f"jobs:\n  a:\n    steps:\n      - uses: actions/checkout@{ref} # v4\n"
 
 
+def _reusable_workflow(ref: str) -> str:
+    return f"jobs:\n  a:\n    uses: example-owner/example/.github/workflows/ci.yml@{ref}\n"
+
+
 def _package(ref: str) -> str:
     return '{"dependencies": {"left-pad": "git+https://example.invalid/left-pad.git#' + ref + '"}}'
 
@@ -65,6 +69,18 @@ class Sha256PinTest(unittest.TestCase):
     def test_uppercase_action_ref_is_flagged(self):
         classes = self.classes_for(WORKFLOW_PATH, _workflow("A" * SHA256_HEX_LENGTH))
         self.assertIn(UNPINNED_CLASS, classes)
+
+    def test_full_workflow_pin_is_clean(self):
+        for length in FULL_LENGTHS:
+            with self.subTest(length=length):
+                classes = self.classes_for(WORKFLOW_PATH, _reusable_workflow("a" * length))
+                self.assertNotIn(UNPINNED_CLASS, classes)
+
+    def test_other_workflow_ref_is_flagged(self):
+        for length in OTHER_LENGTHS:
+            with self.subTest(length=length):
+                classes = self.classes_for(WORKFLOW_PATH, _reusable_workflow("a" * length))
+                self.assertIn(UNPINNED_CLASS, classes)
 
     def test_full_git_pin_is_clean(self):
         for length in FULL_LENGTHS:

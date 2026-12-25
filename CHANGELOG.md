@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.18.0] (2026-12-25)
+## [1.18.1] (2026-12-25)
 
 ### Added
 - The euler pin check counts a 64-character commit ID as a pin. The D1
@@ -24,8 +24,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   64-character hexadecimal name in a SHA-1 repository now passes as a
   pin. Add `tests/test_euler_sha256_pins.py`.
 - `tools/release_personas.py` accepts a 40 or 64 character commit for the
-  usage block. `personas_ref` in `.github/workflows/review.yml` keeps the
-  40-character rule. Add `tests/test_release_personas_sha256_notes.py`.
+  usage block. The resolve script of `.github/workflows/review.yml`
+  accepts a `personas_ref` of 40 or 64 characters to match. The engine
+  checkout step still requires the checked out commit to equal
+  `personas_ref`. Add `tests/test_release_personas_sha256_notes.py`. One
+  test checks the printed `personas_ref` against the workflow rule.
 - Review pull requests of SHA-256 caller repositories. The resolve script
   and the head fetch step of `.github/workflows/review.yml` accept a pull
   request revision of 40 or 64 lowercase hexadecimal characters.
