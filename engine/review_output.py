@@ -32,8 +32,9 @@ FAILURE_NOTICE = (
 # and a validated check name keep workflow command syntax out of it.
 NEEDS_HUMAN_WARNING = "{check} needs a human review. The check concludes neutral and blocks no merge."
 # Callers read the summary base line to key a skip on head plus base. The full
-# match keeps a tampered result.json value out of that line.
-BASE_SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
+# match keeps a tampered result.json value out of that line. A SHA-1 base
+# holds 40 hexadecimal characters and a SHA-256 base holds 64.
+BASE_SHA_PATTERN = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
 
 def combine_verdicts(verdicts: list[str], unreviewed: list[str]) -> tuple[str, list[str]]:

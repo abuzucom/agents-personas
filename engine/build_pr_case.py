@@ -35,7 +35,10 @@ import envelope  # resolved through the path set above
 import persona_hooks  # resolved through the path set above
 import reviewers  # resolved through the path set above
 
-FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
+# A full object ID holds 40 hexadecimal characters under SHA-1 and 64 under
+# SHA-256. The keys are the names git rev-parse --show-object-format prints.
+OBJECT_ID_HEX_LENGTHS = {"sha1": 40, "sha256": 64}
+FULL_SHA = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 # git ls-tree -l prints mode, type, object, and size before the path.
 LS_TREE_LONG_FIELDS = 4
 # Head extraction caps. A larger blob stays unwritten. A larger tree skips the
@@ -455,13 +458,33 @@ def chunk_budget(options: BuildOptions, changed: list[str], context: dict | None
     return budget
 
 
+def read_object_format(repo: Path) -> str:
+    """Return the object format name of the repository, such as sha1 or sha256."""
+    name = run_git(repo, "rev-parse", "--show-object-format").decode("ascii", errors="replace").strip()
+    if name not in OBJECT_ID_HEX_LENGTHS:
+        raise ValueError(f"object format {name!r} is unknown. Use a SHA-1 or SHA-256 repository.")
+    return name
+
+
 def validate_options(options: BuildOptions) -> None:
-    """Reject revisions and limits the builder cannot use."""
+    """Reject revisions and limits the builder cannot use.
+
+    A name of the other format's length is no object ID in the repository.
+    git would resolve it as a branch or tag, so the length must match.
+    """
     for revision in (options.base, options.head):
         if not FULL_SHA.match(revision):
             raise ValueError(f"revision {revision!r} is not a full lowercase commit SHA")
     if options.max_chunks < 1:
         raise ValueError(f"max_chunks {options.max_chunks} is below 1. Pass a positive chunk limit.")
+    object_format = read_object_format(options.repo)
+    id_length = OBJECT_ID_HEX_LENGTHS[object_format]
+    for revision in (options.base, options.head):
+        if len(revision) != id_length:
+            raise ValueError(
+                f"revision {revision!r} holds {len(revision)} characters. A {object_format} repository "
+                f"names a commit with {id_length}. Pass a full commit SHA of the reviewed repository."
+            )
 
 
 def options_digest(persona_options: dict) -> str:

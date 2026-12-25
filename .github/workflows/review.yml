@@ -164,8 +164,13 @@ jobs:
           INPUT_SAME_REPOSITORY_ONLY: ${{ inputs.same_repository_only }}
         with:
           script: |
-            const sha = /^[0-9a-f]{40}$/;
-            const repository = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+            // personas_ref names a commit of abuzucom/agents-personas. That
+            // repository uses 40-character SHA-1 commit IDs.
+            const personasRef = /^[0-9a-f]{40}$/;
+            // A caller repository names a commit with 40 characters under
+            // SHA-1 and 64 under SHA-256.
+            const revision = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+            const repository =/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
             const name = /^[a-z][a-z0-9-]{0,31}$/;
             const positive = /^[1-9][0-9]{0,8}$/;
             // The envelope caps the body at 20,000 characters. A slightly
@@ -173,7 +178,7 @@ jobs:
             // record the truncation.
             const MAX_BODY_CHARS = 20001;
             const env = process.env;
-            if (!sha.test(env.INPUT_PERSONAS_REF || "")) {
+            if (!personasRef.test(env.INPUT_PERSONAS_REF || "")) {
               throw new Error("personas_ref must be a full 40-character commit SHA");
             }
             if (!name.test(env.INPUT_PERSONA || "")) {
@@ -196,7 +201,7 @@ jobs:
               number = context.payload.pull_request.number;
             } else {
               const headSha = context.payload.workflow_run?.head_sha || "";
-              if (!sha.test(headSha)) {
+              if (!revision.test(headSha)) {
                 throw new Error("workflow run head SHA is invalid");
               }
               const pulls = await github.paginate(github.rest.repos.listPullRequestsAssociatedWithCommit, {
@@ -220,7 +225,7 @@ jobs:
             const headSha = resolved[2] || pull.head.sha;
             const headUrl = resolved[3] || pull.head.repo?.clone_url || "";
             const headName = resolved[4] || pull.head.repo?.full_name || "";
-            if (!sha.test(baseSha) || !sha.test(headSha)) {
+            if (!revision.test(baseSha) || !revision.test(headSha)) {
               throw new Error("pull request revisions are invalid");
             }
             if (!repository.test(headName) || !headUrl.startsWith("https://github.com/")) {
@@ -532,7 +537,8 @@ jobs:
           parsed = urlsplit(url)
           if parsed.scheme != "https" or parsed.hostname != "github.com" or parsed.query or parsed.fragment:
               raise SystemExit("pull request head repository URL is not an approved GitHub URL")
-          if not re.fullmatch(r"[0-9a-f]{40}", head_sha):
+          # A SHA-1 head holds 40 hexadecimal characters. A SHA-256 head holds 64.
+          if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", head_sha):
               raise SystemExit("pull request head SHA is invalid")
           same = head_repository.casefold() == base_repository.casefold()
           source = "origin" if same else url

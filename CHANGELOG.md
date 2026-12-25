@@ -14,9 +14,26 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.16.3] (2026-12-25)
+## [1.17.2] (2026-12-25)
+
+### Added
+- Review pull requests of SHA-256 caller repositories. The resolve script
+  and the head fetch step of `.github/workflows/review.yml` accept a pull
+  request revision of 40 or 64 lowercase hexadecimal characters.
+  `engine/build_pr_case.py` reads the object format of the reviewed
+  repository and requires a revision of the matching length. The check
+  summary of `engine/review_output.py` carries a 64-character base.
+- SHA-1 caller repositories keep the earlier behavior. `personas_ref`
+  keeps the 40-character check.
 
 ### Fixed
+- Raise the subprocess limit of the gate transaction tests.
+  `tests/test_complete_gate_adoption_main.py` gives each script run the
+  shard limit less a 5 second reserve. The hook coverage step of
+  `check-sync` sets a 60 second shard limit. Two runs of that step
+  passed the earlier 15 second limit.
+  `tests/test_windows_shard_timeout.py` requires that setting on the
+  coverage step and keeps the default for every other Linux step.
 - Add `tests/test_gate_operand_branches.py`. The hook coverage step of
   `check-sync` reported five unreached statements in
   `hooks/_gate_core.py` and `hooks/reinject_agents_policy.py`. The new
