@@ -14,9 +14,16 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.16.3] (2026-12-25)
+## [1.16.4] (2026-12-25)
 
 ### Fixed
+- Set `AGENTS_TEST_SHARD_TIMEOUT_SECONDS` to 60 on the hook coverage step
+  of `check-sync`. `CompleteGateAdoptionMainTest` copies every tracked
+  file and scans the copy with the installer. On the Linux runner that
+  shard took 9.8 to 19.3 seconds across five runs, and two runs passed
+  the 15 second subprocess limit that the 30 second default gives.
+  `tests/test_windows_shard_timeout.py` pins the value and names
+  `check-sync` as a raised job. The edit has active human approval.
 - Add `tests/test_gate_operand_branches.py`. The hook coverage step of
   `check-sync` reported five unreached statements in
   `hooks/_gate_core.py` and `hooks/reinject_agents_policy.py`. The new

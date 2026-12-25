@@ -38,7 +38,7 @@ jobs:
       # with every other module.
       # A Windows runner starts processes and writes files far slower than
       # Linux. Shards that take about one second on Linux took 30 to 32
-      # seconds here. The Linux and macOS jobs keep the 30 second default.
+      # seconds here.
       - name: Run tests
         env:
           AGENTS_TEST_SHARD_TIMEOUT_SECONDS: '90'
@@ -140,7 +140,14 @@ jobs:
         run: python scripts/check_test_names.py --all
       - name: Check workflow action pins
         run: python scripts/check_action_pins.py
+      # This step runs the whole suite under tracing. A gate transaction
+      # test copies every tracked file and scans the copy with the installer.
+      # On the Linux runner that shard took 9.8 to 19.3 seconds across five
+      # runs. Two runs passed the 15 second subprocess limit that the 30
+      # second default gives.
       - name: Check no untested statement entered the hooks
+        env:
+          AGENTS_TEST_SHARD_TIMEOUT_SECONDS: '60'
         run: python scripts/check_hook_coverage.py
       - name: Check American spelling (warning only)
         run: python scripts/check_us_spelling.py AGENTS.md README.md CHANGELOG.md docs/project-orientation.md docs/template-drift.md
