@@ -45,7 +45,7 @@ const core = {
 };
 const context = { repo: { owner: "example-owner", repo: "example" }, payload };
 const github = {
-  paginate: async () => [pull],
+  paginate: async () => Array(Number(process.env.STUB_MATCH_COUNT)).fill(pull),
   rest: {
     pulls: { get: async () => ({ data: pull }) },
     repos: { listPullRequestsAssociatedWithCommit: null },
@@ -94,8 +94,18 @@ class ResolveScriptTest(unittest.TestCase):
         cls.harness = Path(cls.temp.name) / HARNESS_NAME
         cls.harness.write_text(HARNESS, encoding="utf-8")
 
-    def resolve(self, base: str, head: str, payload: dict | None = None, personas_ref: str = PERSONAS_REF):
-        """Run the resolve script against one stubbed pull request."""
+    def resolve(
+        self,
+        base: str,
+        head: str,
+        payload: dict | None = None,
+        personas_ref: str = PERSONAS_REF,
+        match_count: int = 1,
+    ):
+        """Run the resolve script against one stubbed pull request.
+
+        The commit lookup of the workflow_run path returns match_count copies of it.
+        """
         environment = {name: os.environ[name] for name in PASSED_VARIABLES if name in os.environ}
         environment.update({
             "INPUT_PERSONAS_REF": personas_ref,
@@ -103,6 +113,7 @@ class ResolveScriptTest(unittest.TestCase):
             "RESOLVE_SCRIPT": _resolve_script(),
             "STUB_PULL": json.dumps(_pull(base, head)),
             "STUB_PAYLOAD": json.dumps(payload or {"pull_request": {"number": PULL_NUMBER}}),
+            "STUB_MATCH_COUNT": str(match_count),
         })
         return subprocess.run(
             [self.node, str(self.harness)],
@@ -162,6 +173,12 @@ class ResolveScriptTest(unittest.TestCase):
         payload = {"workflow_run": {"head_sha": "d" * SHA256_HEX_LENGTH}}
         completed = self.resolve(base, head, payload=payload)
         self.assert_rejects(completed, "expected one pull request for the run head, found 0")
+
+    def test_two_run_matches_are_rejected(self):
+        base, head = "b" * SHA256_HEX_LENGTH, "a" * SHA256_HEX_LENGTH
+        payload = {"workflow_run": {"head_sha": head}}
+        completed = self.resolve(base, head, payload=payload, match_count=2)
+        self.assert_rejects(completed, "expected one pull request for the run head, found 2")
 
     def test_malformed_run_head_is_rejected(self):
         base, head = "b" * SHA256_HEX_LENGTH, "a" * SHA256_HEX_LENGTH

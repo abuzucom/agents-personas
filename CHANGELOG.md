@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.17.5] (2026-12-25)
+## [1.17.6] (2026-12-25)
 
 ### Added
 - Review pull requests of SHA-256 caller repositories. The resolve script
@@ -44,6 +44,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   environment variables. No credential variable of the test process
   reaches it. `tests/git_object_formats.py` states one Git version and
   reports the error text of git before the version note.
+- The resolve script tests cover two pull requests that match one run
+  head. The script rejects that case. `README.md` states the Git 2.29
+  and Node needs of the test suite.
 - `tests/test_review_workflow_object_ids.py` drops the test that matched
   the resolve script text and runs the malformed head case for every
   review job. Both SHA-256 fixtures create repositories through

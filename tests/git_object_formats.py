@@ -1,6 +1,6 @@
 """Create test repositories of one git object format.
 
-The SHA-256 fixtures need Git 2.29 or later. A failed init reports the
+The fixtures need Git 2.29 or later. A failed init reports the
 error text of git first. A closing note names that version.
 """
 
@@ -17,5 +17,5 @@ def init_repository(repo: Path, object_format: str, environment: dict) -> None:
     if result.returncode != 0:
         raise AssertionError(
             f"git init --object-format={object_format} failed with: {result.stderr.strip()}. "
-            f"Note: SHA-256 fixtures need Git {MIN_SHA256_GIT_VERSION} or later."
+            f"Note: these fixtures need Git {MIN_SHA256_GIT_VERSION} or later."
         )

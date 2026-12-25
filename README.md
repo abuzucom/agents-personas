@@ -151,7 +151,9 @@ each pin bump. A change to the pins alone does not satisfy this rule.
 
 ## Verifying changes
 
-- `python scripts/run_tests.py` runs the test suite.
+- `python scripts/run_tests.py` runs the test suite. The suite needs Git
+  2.29 or later for its SHA-256 fixtures. The resolve script tests need
+  Node. A machine without Node skips that module.
 - `make lint PYTHON=python` runs the prose and policy checks.
 - `make lint-code` runs ruff, mypy, and yamllint. Install the hash-pinned
   tools first with `python -m pip install --require-hashes -r
