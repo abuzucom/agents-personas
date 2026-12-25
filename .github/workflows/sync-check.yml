@@ -140,7 +140,11 @@ jobs:
         run: python scripts/check_test_names.py --all
       - name: Check workflow action pins
         run: python scripts/check_action_pins.py
+      # The tracer slows the gate transaction tests. Two runs here passed the
+      # 15 second subprocess limit that the 30 second default gave.
       - name: Check no untested statement entered the hooks
+        env:
+          AGENTS_TEST_SHARD_TIMEOUT_SECONDS: '60'
         run: python scripts/check_hook_coverage.py
       - name: Check American spelling (warning only)
         run: python scripts/check_us_spelling.py AGENTS.md README.md CHANGELOG.md docs/project-orientation.md docs/template-drift.md
