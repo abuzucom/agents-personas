@@ -158,16 +158,18 @@ class RunReviewTest(unittest.TestCase):
         self.assertEqual(len(prompts), 2)
         self.assertIn("failed validation", prompts[1])
 
-    def test_two_invalid_replies_fail_run(self):
+    def test_two_invalid_replies_need_human(self):
         self.script("no verdict", "still no verdict")
-        with self.assertRaisesRegex(run_review.ReviewError, "invalid response after one retry"):
-            run_review.run_mode(self.options())
-        self.assertFalse((self.out / "result.json").exists())
+        result = run_review.run_mode(self.options())
+        self.assertEqual((result["verdict"], result["findings"]), ("NEEDS-HUMAN", []))
+        self.assertEqual(result["reasons"], [run_review.INVALID_REPLY_REASON])
+        self.assertTrue((self.out / "result.json").exists())
 
     def test_wrong_json_mode_counts_invalid(self):
         self.script(_reply("APPROVE", mode="other"), _reply("APPROVE", mode="other"))
-        with self.assertRaises(run_review.ReviewError):
-            run_review.run_mode(self.options())
+        result = run_review.run_mode(self.options())
+        self.assertEqual((result["verdict"], result["reasons"]), ("NEEDS-HUMAN", [run_review.INVALID_REPLY_REASON]))
+        self.assertEqual(len(result["chunk_results"][0]["attempts"]), 2)
 
     def test_capacity_exit_records_needs_human(self):
         self.script(CAPACITY_EXIT_CODE)
@@ -195,7 +197,8 @@ class RunReviewTest(unittest.TestCase):
         self.assertIn("image.bin", result["unreviewed"])
 
     def test_cli_exits_nonzero_without_verdict(self):
-        self.script("no verdict", "no verdict")
+        # A model command failure is the run that still ends without a verdict.
+        self.script(7)
         command = [
             sys.executable,
             str(ENGINE_DIR / "run_review.py"),
@@ -219,7 +222,17 @@ class RunReviewTest(unittest.TestCase):
         environment = {**os.environ, "MODEL_CALL_COMMAND": "python adapter/fake.py"}
         completed = subprocess.run(command, capture_output=True, text=True, check=False, env=environment)
         self.assertEqual(completed.returncode, 1)
-        self.assertIn("invalid response", completed.stderr)
+        self.assertIn("model command failed", completed.stderr)
+
+    def test_cli_exits_zero_with_fallback(self):
+        self.script("no verdict", "no verdict")
+        command = [sys.executable, str(ENGINE_DIR / "run_review.py"), "--root", str(self.root)]
+        command += ["--persona", "euler", "--mode", "quality", "--repo", str(self.repo), "--base", self.base]
+        command += ["--head", self.head, "--pr-number", "3", "--out-dir", str(self.out)]
+        environment = {**os.environ, "MODEL_CALL_COMMAND": "python adapter/fake.py"}
+        completed = subprocess.run(command, capture_output=True, text=True, check=False, env=environment)
+        self.assertEqual(completed.returncode, 0)
+        self.assertIn("VERDICT: NEEDS-HUMAN", completed.stdout)
 
 
 if __name__ == "__main__":

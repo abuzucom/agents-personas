@@ -32,7 +32,7 @@ USAGE_FIELDS = {
 }
 MAX_INPUT_CHARS = 4_000_000
 MAX_RESPONSE_BYTES = 1_000_000
-REQUEST_TIMEOUT_SECONDS = 180
+REQUEST_TIMEOUT_SECONDS = 360
 RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
 RETRY_DELAY_SECONDS = 2
 RETRY_DELAY_JITTER_SECONDS = 2
@@ -65,6 +65,15 @@ CONTEXT_OVERFLOW_MARKERS = (
 # The workflow reads this exit code as "no configured model can hold the
 # review input" and records a NEEDS-HUMAN verdict instead of failing.
 CAPACITY_EXIT_CODE = 3
+# The stop reason each protocol reports for a reply cut at the output token limit.
+TRUNCATION_STOP_REASONS = {
+    "ollama": "length",
+    "openai-compatible": "length",
+    "anthropic": "max_tokens",
+    "google": "MAX_TOKENS",
+}
+# The response list and the field that hold the Google stop reason.
+STOP_FIELDS_GOOGLE = ("candidates", "finishReason")
 ALLOWED_PROTOCOLS = {"ollama", "openai-compatible", "anthropic", "google"}
 # Temperature 0 still lets a provider sample differently between runs. Ollama,
 # OpenAI-compatible, and Google requests carry this fixed seed. The Anthropic
@@ -104,15 +113,8 @@ REPORT_FORMAT_SUFFIX = (
     "  Scope: <noun list>\n"
     "  Unseen: <noun list>\n"
     "- Between the coverage lines and the VERDICT line, write only finding "
-    "blocks and the sections the loaded policy requires for the mode.\n"
-    "- A finding block reports one defect in the code that the author must "
-    "change. Its Fix: line states that required change.\n"
-    "- Finding blocks are not a place for notes, observations, reasoning, "
-    "confirmations that code is correct, or remarks that need no change. "
-    "Leave every such thought out of the report. Never turn a thought into "
-    "a finding block to keep it.\n"
-    "- When no defect needs a change, write no finding block and send an "
-    "empty findings array. A clean report is a valid report.\n"
+    "blocks and the sections the loaded policy requires for the mode. The "
+    "report contract above defines a finding block.\n"
     "- End the report with exactly two consecutive lines at column zero. "
     "The first line starts `VERDICT:`. The second line starts "
     "`VERDICT_JSON:` and ends after the JSON object. Write no blank line, "
@@ -158,6 +160,18 @@ class ProviderRequest(NamedTuple):
     data: bytes
     headers: dict[str, str]
     method: str = "POST"
+
+
+class RetryTurn(NamedTuple):
+    """Hold the rejected reply of the previous attempt and the note that names its rejection.
+
+    A retry that repeats the first request cannot correct a reply the model
+    no longer holds. The reply returns as the model's own turn, and the
+    note follows it as the final user turn.
+    """
+
+    reply: str
+    note: str
 
 
 class HTTPSResponse:
@@ -320,6 +334,25 @@ def format_note(profile: dict[str, Any]) -> str:
     return note
 
 
+def reasoning_enabled(profile: dict[str, Any]) -> bool:
+    """Return whether the profile asks the provider for a separate reasoning channel.
+
+    The report contract forbids deliberation in the report. A model
+    without a reasoning channel can store its notes in finding blocks
+    instead. The provider returns the reasoning apart from the reply, and
+    the adapter reads the reply alone. Reasoning tokens count against
+    max_output_tokens. Only the Ollama request carries the setting.
+    """
+    if "reasoning" not in profile:
+        return False
+    enabled = profile["reasoning"]
+    if not isinstance(enabled, bool):
+        raise ProviderError("provider reasoning must be true or false")
+    if enabled and profile["protocol"] != "ollama":
+        raise ProviderError("provider reasoning is supported for the ollama protocol only")
+    return enabled
+
+
 def _input_budget(profile: dict[str, Any]) -> int | None:
     """Return the profile's input token budget, or None when unset."""
     budget = profile.get("max_input_tokens")
@@ -384,29 +417,56 @@ def _headers(protocol: str, api_key: str) -> dict[str, str]:
     return headers
 
 
-def _message_payload(system_prompt: str, case_text: str) -> list[dict[str, str]]:
+def _conversation(case_text: str, retry: RetryTurn | None) -> list[dict[str, str]]:
+    """Return the turns after the system prompt.
+
+    The first request holds the review case alone. A retry adds the
+    rejected reply as the assistant turn and the rejection note as the last
+    user turn. Each user turn ends with the engine reminder, so the last
+    text the model reads names the report contract. A reply cut before any
+    report text is blank, and providers reject a blank assistant turn. The
+    note then joins the single user turn.
+    """
+    if retry is not None and not retry.reply.strip():
+        return [{"role": "user", "content": f"{case_text}\n\n{retry.note}{REPORT_REMINDER}"}]
+    turns = [{"role": "user", "content": case_text + REPORT_REMINDER}]
+    if retry is not None:
+        turns.append({"role": "assistant", "content": retry.reply})
+        turns.append({"role": "user", "content": retry.note + REPORT_REMINDER})
+    return turns
+
+
+def _message_payload(system_prompt: str, turns: list[dict[str, str]]) -> list[dict[str, str]]:
+    return [{"role": "system", "content": system_prompt}, *turns]
+
+
+def _google_contents(turns: list[dict[str, str]]) -> list[dict[str, Any]]:
+    """Return the turns in the Google content form, which names the assistant role model."""
     return [
-        {"role": "system", "content": system_prompt},
-        {"role": "user", "content": case_text},
+        {"role": "model" if turn["role"] == "assistant" else "user", "parts": [{"text": turn["content"]}]}
+        for turn in turns
     ]
 
 
-def _build_request(profile: dict[str, Any], system_prompt: str, case_text: str, api_key: str) -> ProviderRequest:
+def _build_request(
+    profile: dict[str, Any], system_prompt: str, case_text: str, api_key: str, retry: RetryTurn | None = None
+) -> ProviderRequest:
     protocol = profile["protocol"]
     model = profile["model"]
     max_tokens = profile.get("max_output_tokens", 8192)
     note = format_note(profile)
     if note:
         system_prompt = f"{system_prompt}\n{note}"
-    case_text = case_text + REPORT_REMINDER
-    messages = _message_payload(system_prompt, case_text)
+    reasoning = reasoning_enabled(profile)
+    turns = _conversation(case_text, retry)
+    messages = _message_payload(system_prompt, turns)
     if protocol == "ollama":
         url = f"{profile['endpoint']}/chat"
         body = {
             "model": model,
             "messages": messages,
             "stream": False,
-            "think": False,
+            "think": reasoning,
             "options": {"temperature": 0, "seed": REVIEW_SEED, "num_predict": max_tokens},
         }
     elif protocol == "openai-compatible":
@@ -424,7 +484,7 @@ def _build_request(profile: dict[str, Any], system_prompt: str, case_text: str, 
         body = {
             "model": model,
             "system": system_prompt,
-            "messages": [{"role": "user", "content": case_text}],
+            "messages": turns,
             "max_tokens": max_tokens,
             "temperature": 0,
         }
@@ -433,7 +493,7 @@ def _build_request(profile: dict[str, Any], system_prompt: str, case_text: str, 
         url = f"{profile['endpoint']}/models/{encoded_model}:generateContent"
         body = {
             "systemInstruction": {"parts": [{"text": system_prompt}]},
-            "contents": [{"role": "user", "parts": [{"text": case_text}]}],
+            "contents": _google_contents(turns),
             "generationConfig": {
                 "temperature": 0,
                 "seed": REVIEW_SEED,
@@ -495,6 +555,36 @@ def _extract_text(protocol: str, result: dict[str, Any]) -> str:
     if not isinstance(text, str) or not text.strip():
         raise ProviderError("provider response has no text content")
     return text
+
+
+def _stop_reason(protocol: str, result: dict[str, Any]) -> object:
+    """Return the provider's reason for ending the reply, or None when absent."""
+    if protocol == "ollama":
+        return result.get("done_reason")
+    if protocol == "anthropic":
+        return result.get("stop_reason")
+    list_key, reason_key = ("choices", "finish_reason") if protocol == "openai-compatible" else STOP_FIELDS_GOOGLE
+    items = result.get(list_key)
+    first = items[0] if isinstance(items, list) and items else None
+    return first.get(reason_key) if isinstance(first, dict) else None
+
+
+def is_truncated(protocol: str, result: dict[str, Any]) -> bool:
+    """Return whether the provider cut the reply at the output token limit."""
+    return _stop_reason(protocol, result) == TRUNCATION_STOP_REASONS[protocol]
+
+
+def _truncated_text(protocol: str, result: dict[str, Any]) -> str:
+    """Return the text of a truncated reply, or an empty string when the cut left none.
+
+    A reasoning model can spend the whole output cap before any report
+    text. The engine then rejects the empty reply as truncated and retries,
+    so the cut is no provider failure.
+    """
+    try:
+        return _extract_text(protocol, result)
+    except ProviderError:
+        return ""
 
 
 def _retry_delay_seconds(retry_after: str | None) -> float:
@@ -574,20 +664,27 @@ def extract_usage(profile: dict[str, Any], result: dict[str, Any]) -> dict[str, 
     }
 
 
-def _send(profile: dict[str, Any], system_prompt: str, case_text: str, api_key: str) -> tuple[str, dict[str, Any]]:
+def _send(
+    profile: dict[str, Any], system_prompt: str, case_text: str, api_key: str, retry: RetryTurn | None = None
+) -> tuple[str, dict[str, Any]]:
     """Return one profile's text and usage, retrying once on a transient status."""
-    request = _build_request(profile, system_prompt, case_text, api_key)
+    request = _build_request(profile, system_prompt, case_text, api_key, retry)
     for attempt in range(2):
         result, retry_status, retry_after = _request_once(request)
         if retry_status is None:
-            return _extract_text(profile["protocol"], result), extract_usage(profile, result)
+            protocol = profile["protocol"]
+            usage = extract_usage(profile, result)
+            if is_truncated(protocol, result):
+                # The usage file carries the mark to the engine, which rejects the reply.
+                return _truncated_text(protocol, result), {**usage, "truncated": True}
+            return _extract_text(protocol, result), usage
         if attempt == 0:
             time.sleep(_retry_delay_seconds(retry_after))
     raise ProviderError("provider request failed after one retry")
 
 
 def _send_large(
-    profile: dict[str, Any], system_prompt: str, case_text: str, api_key: str
+    profile: dict[str, Any], system_prompt: str, case_text: str, api_key: str, retry: RetryTurn | None = None
 ) -> tuple[str, dict[str, Any]]:
     """Return the large profile's response or report a capacity failure.
 
@@ -595,7 +692,7 @@ def _send_large(
     exceeds every configured model and needs a recorded NEEDS-HUMAN.
     """
     try:
-        return _send(profile, system_prompt, case_text, api_key)
+        return _send(profile, system_prompt, case_text, api_key, retry)
     except ContextOverflowError as error:
         raise InputTooLargeError("review input exceeds the large-input model context") from error
 
@@ -606,12 +703,19 @@ def call_model(system_prompt: str, mode: str, case_text: str) -> str:
     return text
 
 
-def call_model_with_usage(system_prompt: str, mode: str, case_text: str) -> tuple[str, dict[str, Any]]:
-    """Return the provider response and its token usage for one request."""
+def call_model_with_usage(
+    system_prompt: str, mode: str, case_text: str, retry: RetryTurn | None = None
+) -> tuple[str, dict[str, Any]]:
+    """Return the provider response and its token usage for one request.
+
+    retry holds the rejected reply and the rejection note of the previous
+    attempt. The request then carries both after the review case.
+    """
     del mode
     policy_prompt = system_prompt
     system_prompt = system_prompt + REPORT_FORMAT_SUFFIX
-    if len(system_prompt) + len(case_text) > MAX_INPUT_CHARS:
+    retry_chars = len(retry.reply) + len(retry.note) if retry is not None else 0
+    if len(system_prompt) + len(case_text) + retry_chars > MAX_INPUT_CHARS:
         raise InputTooLargeError("review input exceeds the configured limit")
     api_key = os.environ.get("MODEL_API_KEY")
     if not api_key:
@@ -623,16 +727,31 @@ def call_model_with_usage(system_prompt: str, mode: str, case_text: str) -> tupl
     profile = select_profile(estimated_tokens)
     large = _large_profile()
     if large is not None and large["name"] == profile["name"]:
-        return _send_large(profile, system_prompt, case_text, api_key)
+        return _send_large(profile, system_prompt, case_text, api_key, retry)
     try:
-        return _send(profile, system_prompt, case_text, api_key)
+        return _send(profile, system_prompt, case_text, api_key, retry)
     except ContextOverflowError as error:
         # The character estimate can undercount a dense tokenizer. A context
         # rejection gets one attempt on the large-input model. Without one,
         # the review exceeds every configured model.
         if large is None or not _fits(large, estimated_tokens):
             raise InputTooLargeError("review input exceeds every configured model context") from error
-    return _send_large(large, system_prompt, case_text, api_key)
+    return _send_large(large, system_prompt, case_text, api_key, retry)
+
+
+def _retry_from_env() -> RetryTurn | None:
+    """Return the retry turn that REJECTED_REPLY_FILE and REJECTION_NOTE_FILE name, or None.
+
+    The engine sets both variables on a retry and neither on a first
+    request. One variable without the other is a caller defect.
+    """
+    reply_set = bool(os.environ.get("REJECTED_REPLY_FILE"))
+    note_set = bool(os.environ.get("REJECTION_NOTE_FILE"))
+    if not reply_set and not note_set:
+        return None
+    if reply_set != note_set:
+        raise ProviderError("REJECTED_REPLY_FILE and REJECTION_NOTE_FILE must both be set")
+    return RetryTurn(_read_text_from_env("REJECTED_REPLY_FILE"), _read_text_from_env("REJECTION_NOTE_FILE"))
 
 
 def _write_usage(usage: dict[str, Any]) -> None:
@@ -653,6 +772,7 @@ def main() -> int:
             _read_text_from_env("AUDIT_PROMPT_FILE"),
             "PR",
             _read_text_from_env("CASE_TEXT_FILE"),
+            _retry_from_env(),
         )
         _write_usage(usage)
     except InputTooLargeError as error:

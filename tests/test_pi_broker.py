@@ -50,9 +50,17 @@ class BrokerStateTest(unittest.TestCase):
         gate_root = Path(cls.gate_directory.name).resolve()
         copy_gate_root(gate_root)
         cls.gate_broker = gate_root / "broker" / "pi_broker.py"
+        # A pin archives and compiles the whole gate root. On the Windows
+        # runner one pin takes over a minute, and a pin per test passed the
+        # shard time limit. One class pin serves every test that only needs
+        # a pinned state. Each such test copies it.
+        cls.pinned_directory = tempfile.TemporaryDirectory()
+        cls.pinned_state = Path(cls.pinned_directory.name).resolve()
+        run_broker(cls.pinned_state, "pin", broker=cls.gate_broker)
 
     @classmethod
     def tearDownClass(cls):
+        cls.pinned_directory.cleanup()
         cls.gate_directory.cleanup()
 
     def setUp(self):
@@ -84,6 +92,14 @@ class BrokerStateTest(unittest.TestCase):
         """Record the current digests in the state directory."""
         return run_broker(self.state, "pin", broker=self.gate_broker)
 
+    def use_class_pin(self) -> None:
+        """Copy the class pin and its snapshot into this test's state directory.
+
+        The copy keeps file times, so the snapshot bytecode stays valid and
+        the recorded digests still match.
+        """
+        shutil.copytree(self.pinned_state, self.state, dirs_exist_ok=True)
+
     def decide(self, request: dict) -> dict:
         """Answer one request through the broker."""
         return run_broker(self.state, "decide", request, broker=self.gate_broker)
@@ -104,7 +120,7 @@ class BrokerStateTest(unittest.TestCase):
         self.assertIn("pin", answer["reason"])
 
     def test_ordinary_command_allowed_and_recorded(self):
-        self.pin()
+        self.use_class_pin()
         answer = self.decide({
             "tool": "bash", "arguments": {"command": "echo hello"},
             "cwd": str(self.repository)})
@@ -113,7 +129,7 @@ class BrokerStateTest(unittest.TestCase):
         self.assertEqual(status["records"], 1)
 
     def test_destructive_command_denied_and_recorded(self):
-        self.pin()
+        self.use_class_pin()
         answer = self.decide({
             "tool": "bash", "arguments": {"command": "rm -rf /"},
             "cwd": str(self.repository)})
@@ -122,19 +138,19 @@ class BrokerStateTest(unittest.TestCase):
         self.assertEqual(status["records"], 1)
 
     def test_unknown_tool_is_denied(self):
-        self.pin()
+        self.use_class_pin()
         answer = self.decide({
             "tool": "web_search", "arguments": {"query": "anything"},
             "cwd": str(self.repository)})
         self.assertEqual(answer["decision"], "deny")
 
     def test_malformed_request_is_denied(self):
-        self.pin()
+        self.use_class_pin()
         answer = self.decide({"tool": "bash", "cwd": str(self.repository)})
         self.assertEqual(answer["decision"], "deny")
 
     def test_the_log_links_every_record(self):
-        self.pin()
+        self.use_class_pin()
         self.decide({"tool": "bash", "arguments": {"command": "echo one"},
                      "cwd": str(self.repository)})
         self.decide({"tool": "bash", "arguments": {"command": "echo two"},
@@ -172,7 +188,7 @@ class BrokerStateTest(unittest.TestCase):
         self.assertEqual(mode, 0o700)
 
     def test_truncated_log_breaks_chain(self):
-        self.pin()
+        self.use_class_pin()
         self.decide({"tool": "bash", "arguments": {"command": "echo one"},
                      "cwd": str(self.repository)})
         self.decide({"tool": "bash", "arguments": {"command": "echo two"},

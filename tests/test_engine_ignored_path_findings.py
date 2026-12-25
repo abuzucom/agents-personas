@@ -3,6 +3,7 @@
 A mode's ignore_paths list keeps matching files out of every envelope. A
 finding on such a file cites material the model never received. The
 engine rejects the reply, and the single retry asks the model to drop the
+finding. A retry that still cites the file records NEEDS-HUMAN with no
 finding.
 """
 
@@ -34,11 +35,16 @@ class IgnoredPathFindingTest(unittest.TestCase):
         manifest["modes"]["quality"]["ignore_paths"] = ["**/CHANGELOG.md"]
         manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
-    def test_ignored_path_finding_fails_run(self):
-        reply = fixture._reply("APPROVE", [_finding(IGNORED_FILE)])
+    def rejected_result(self, reply: str) -> dict:
+        """Script the reply twice and return the result of the run that rejects it."""
         self.script(reply, reply)
-        with self.assertRaisesRegex(fixture.run_review.ReviewError, "ignore_paths"):
-            fixture.run_review.run_mode(self.options())
+        result = fixture.run_review.run_mode(self.options())
+        self.assertEqual((result["verdict"], result["findings"]), ("NEEDS-HUMAN", []))
+        self.assertIn("ignore_paths", result["chunk_results"][0]["report"])
+        return result
+
+    def test_ignored_path_finding_fails_run(self):
+        self.rejected_result(fixture._reply("APPROVE", [_finding(IGNORED_FILE)]))
 
     def test_retry_drops_ignored_finding(self):
         self.script(fixture._reply("APPROVE", [_finding(IGNORED_FILE)]), fixture._reply("APPROVE"))
@@ -54,10 +60,7 @@ class IgnoredPathFindingTest(unittest.TestCase):
         self.assertEqual(result["findings"], [_finding("app.py")])
 
     def test_nested_ignored_path_rejected(self):
-        reply = fixture._reply("APPROVE", [_finding("docs/CHANGELOG.md")])
-        self.script(reply, reply)
-        with self.assertRaisesRegex(fixture.run_review.ReviewError, "ignore_paths"):
-            fixture.run_review.run_mode(self.options())
+        self.rejected_result(fixture._reply("APPROVE", [_finding("docs/CHANGELOG.md")]))
 
 
 if __name__ == "__main__":

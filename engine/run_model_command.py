@@ -20,11 +20,15 @@ MAX_DIAGNOSTIC_CHARS = 2_000
 CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 SENSITIVE_ASSIGNMENT = re.compile(r"(?i)(token|password|secret|authorization|api[_-]?key)(\s*[:=]\s*)\S+")
 # The adapter contract: prompt and case files in, report on standard output.
-# MODEL_PROVIDER and USAGE_FILE reach the engine adapter. Every other
-# variable in the runner environment stays out of the adapter process.
+# MODEL_PROVIDER and USAGE_FILE reach the engine adapter. On a retry,
+# REJECTED_REPLY_FILE and REJECTION_NOTE_FILE name the rejected reply and
+# the rejection note. An adapter may ignore both. Every other variable in
+# the runner environment stays out of the adapter process.
 FORWARDED_ENVIRONMENT = frozenset({
     "AUDIT_PROMPT_FILE",
     "CASE_TEXT_FILE",
+    "REJECTED_REPLY_FILE",
+    "REJECTION_NOTE_FILE",
     "MODEL_API_KEY",
     "MODEL_PROVIDER",
     "USAGE_FILE",

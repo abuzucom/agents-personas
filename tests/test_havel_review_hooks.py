@@ -140,8 +140,9 @@ class EngineRunTest(unittest.TestCase):
         self.assertEqual((self.adapter_dir / "count.txt").read_text(encoding="utf-8"), "2")
 
     def test_disclaimerless_replies_fail(self):
-        with self.assertRaises(run_review.ReviewError):
-            self.run_steps(_reply("APPROVE", disclaimer=False), _reply("APPROVE", disclaimer=False))
+        result = self.run_steps(_reply("APPROVE", disclaimer=False), _reply("APPROVE", disclaimer=False))
+        self.assertEqual((result["verdict"], result["findings"]), ("NEEDS-HUMAN", []))
+        self.assertEqual(result["reasons"], [run_review.INVALID_REPLY_REASON])
 
 
 if __name__ == "__main__":

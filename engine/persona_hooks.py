@@ -30,6 +30,13 @@ The engine process never imports the hook file.
   An entry of None keeps the raw class. A persona without the hook keeps
   the raw class of every finding. A result without one entry per finding,
   or with an entry that is neither a nonempty string nor None, fails the run.
+- required_verdict(payload, envelope) -> str | None
+  Returns the minimum verdict that the persona tiers demand for the
+  findings of one reply. The engine calls it only for a retry reply that
+  failed validation. A reply verdict below the minimum rises to it. A
+  verdict at or above the minimum stays as written. None, or a persona
+  without the hook, leaves every verdict unchanged. A result that is no
+  verdict token fails the run.
 """
 
 from __future__ import annotations

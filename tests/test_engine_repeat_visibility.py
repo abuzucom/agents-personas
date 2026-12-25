@@ -61,11 +61,11 @@ class RepeatVisibilityTest(unittest.TestCase):
     prompts = fixture.RunReviewTest.prompts
 
     def failed_attempts(self, *replies: str) -> list[dict]:
-        """Script replies that all fail and return the attempts of the raised ReviewError."""
+        """Script replies that all fail and return the attempts of the NEEDS-HUMAN chunk."""
         self.script(*replies)
-        with self.assertRaises(run_review.ReviewError) as raised:
-            run_review.run_mode(self.options())
-        return raised.exception.attempts
+        result = run_review.run_mode(self.options())
+        self.assertEqual((result["verdict"], result["findings"]), ("NEEDS-HUMAN", []))
+        return result["chunk_results"][0]["attempts"]
 
     def test_adapter_prompt_equals_review_rules(self):
         self.script(fixture._reply("APPROVE"))

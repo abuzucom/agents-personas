@@ -14,6 +14,121 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.16.3] (2026-12-25)
+
+### Fixed
+- Add `tests/test_gate_operand_branches.py`. The hook coverage step of
+  `check-sync` reported five unreached statements in
+  `hooks/_gate_core.py` and `hooks/reinject_agents_policy.py`. The new
+  cases reach every branch of the five named functions. An earlier test
+  failure had stopped that step before this report.
+- `BrokerStateTest` in `tests/test_pi_broker.py` pins once per class.
+  Six tests copy the class pin into a per-test state directory. One pin
+  takes about 75 seconds on the Windows runner, and eight pins passed
+  the 300 second shard limit in `tests-windows`. The two tests that
+  assert on the pin still run a separate pin. No assertion changes.
+
+## [1.16.2] (2026-12-24)
+
+### Added
+- The retry request shows the model its rejected reply. The earlier retry
+  repeated the first request with one note in the system prompt.
+  Temperature 0 with a fixed seed tended to reproduce the reply.
+- `engine/run_review.py` writes the rejected reply and the rejection note
+  to two files. `REJECTED_REPLY_FILE` and `REJECTION_NOTE_FILE` name the
+  files. The engine cuts the reply at 25,000 characters.
+- `engine/call_model.py` sends the reply as an assistant turn and the
+  note as the final user turn. `call_model_with_usage` takes an optional
+  `retry` argument.
+- `engine/run_model_command.py` forwards both variables. A caller adapter
+  may ignore both.
+- Add `tests/test_engine_retry_turns.py`.
+- The adapter names a reply that the provider cut at the output token
+  limit. `engine/call_model.py` reads the stop reason of each protocol
+  and writes `"truncated": true` to the usage file. `engine/run_review.py`
+  rejects such a reply with a problem that names the limit. The retry
+  asks for a shorter report.
+- A reply cut before any report text counts as an invalid reply. The
+  adapter returned a provider failure for that case, and the run ended
+  without a verdict.
+- Add `tests/test_engine_truncated_reply.py`.
+- The engine raises a verdict that stays below the persona tier minimum
+  after the retry. Three review runs in `abuzucom/agents` ended with
+  NEEDS-HUMAN where the Euler tiers required BLOCK. A persona can define
+  the `required_verdict(payload, envelope)` hook. The raised reply must
+  pass every engine and persona check. A raised BLOCK still gets its
+  confirmation run. A verdict above the minimum stays invalid. A result
+  note counts the raised replies.
+- `engine/check_review_response.py` gains `read_verdict` and
+  `with_verdict`. `reviewers/euler/review_hooks.py` defines the hook.
+  `engine/run_hook.py` accepts the hook name.
+- A truncated reply gets no engine repair.
+- Add `tests/test_engine_verdict_raise.py`.
+- A provider profile can set `"reasoning": true`. `engine/call_model.py`
+  then sends `think: true` to Ollama and reads the reply text alone. The
+  reasoning text never joins the report. Only the Ollama protocol accepts
+  the setting. Add `tests/test_engine_reasoning_setting.py`.
+
+### Changed
+- One report contract replaces the findings-only rule and the distinct
+  findings rule in `engine/envelope.py`. The contract states what to
+  write and shows one worked finding block. It quotes no phrase that the
+  validator rejects. The validator still rejects every such phrase.
+- `REPORT_CONTRACT` and `with_report_contract` are the new names.
+  `FINDINGS_ONLY_RULE`, `DISTINCT_FINDINGS_RULE`,
+  `with_findings_only_rule`, and `with_distinct_findings_rule` stay
+  importable and hold the contract.
+- The format suffix in `engine/call_model.py` drops three finding block
+  bullets that the contract now covers.
+- Persona policy files stay unchanged. No eval result backs the new
+  wording yet.
+- Add `tests/test_engine_report_contract.py`. Six existing tests in four
+  files assert the contract text in place of the two rule texts.
+- Turn reasoning on for the `ollama-large` profile in
+  `engine/model_providers.json`. The report contract forbids
+  deliberation in the report, and seven review runs stored notes in
+  finding blocks. No eval result backs the setting yet. Each request can
+  run longer and spend more output tokens.
+- Raise `max_output_tokens` of the `ollama-large` profile in
+  `engine/model_providers.json` from 16384 to 32768. Reasoning tokens
+  and report tokens share that cap. Add
+  `tests/test_engine_output_cap.py`.
+- Raise the provider request timeout in `engine/call_model.py` from 180
+  to 360 seconds. Four requests and two retry delays still fit the 1800
+  second adapter limit. Add `tests/test_engine_request_timeout.py`.
+
+### Fixed
+- A `required_verdict` hook result that is no string fails the run with
+  the hook error. A list result raised `TypeError` in the rank lookup.
+- Apply the `ruff format` layout to `tests/test_engine_output_cap.py`
+  and `tests/test_engine_report_contract.py`. The `lint-code` check
+  failed on both.
+- Remove an unused import from `tests/test_engine_truncated_reply.py`
+  and bound one split in `tests/test_engine_verdict_raise.py`. The
+  `lint-code` check failed on both.
+- Reword one fixture block in
+  `tests/test_engine_invalid_reply_verdict.py` that held a phrase from
+  the controlled vocabulary list.
+- A review reply that stays invalid after its retry ends in a verdict.
+  Thirteen recent review runs in `abuzucom/agents` ended with no verdict
+  on such a reply.
+- `engine/run_review.py` removes note blocks from the retry reply. A note
+  block holds a Fix line that requires no change or an impact line that
+  calls its finding no defect. The engine drops each such block and its
+  VERDICT_JSON entry, and the reply keeps its own verdict when the rest
+  passes every check. A result note counts the removed blocks.
+  `engine/check_review_response.py` gains `remove_note_findings_counted`.
+- Any other reply that stays invalid records NEEDS-HUMAN for its chunk
+  with no finding. The chunk report holds the rejection reason and the
+  rejected reply inside the comment fence. `result.json` stores each
+  rejected reply under the chunk `attempts` key. The run exits 0 and
+  writes no `failure.json`.
+- A model command failure or a persona hook defect still ends the run
+  without a verdict.
+- Add `tests/test_engine_invalid_reply_verdict.py`. Twenty-one existing
+  tests in eight files assert the NEEDS-HUMAN result in place of the
+  failed run.
+
 ## [1.11.0] (2026-12-14)
 
 ### Changed

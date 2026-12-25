@@ -518,8 +518,9 @@ class ReviewStageTest(HookFixture):
 
     def test_repeated_reply_problem_fails(self):
         self.script(_reply("APPROVE"), _reply("APPROVE", ("P1",)))
-        with self.assertRaisesRegex(run_review.ReviewError, "prescan item P2 lacks a resolution"):
-            run_review.run_mode(self.options())
+        result = run_review.run_mode(self.options())
+        self.assertEqual((result["verdict"], result["findings"]), ("NEEDS-HUMAN", []))
+        self.assertIn("prescan item P2 lacks a resolution", result["chunk_results"][0]["report"])
 
     def test_forced_verdict_overrides_milder(self):
         self.script(_reply("APPROVE", ("P1", "P2")))

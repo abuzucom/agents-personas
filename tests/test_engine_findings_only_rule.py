@@ -43,7 +43,8 @@ class FindingsOnlyRuleTest(unittest.TestCase):
 
     def test_rule_forbids_note_blocks(self):
         rule = envelope.FINDINGS_ONLY_RULE
-        self.assertIn("not a place for notes", rule)
+        self.assertIn("Write a block only for a defect with a required change.", rule)
+        self.assertIn("remarks that need no change", rule)
         self.assertIn("empty findings array", rule)
 
 
