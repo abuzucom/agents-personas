@@ -27,7 +27,10 @@ REPOSITORY = "example-owner/example"
 PERSONAS_REF = "c" * SHA1_HEX_LENGTH
 PULL_NUMBER = 7
 NODE_TIMEOUT_SECONDS = 30
-INPUT_PREFIX = "INPUT_"
+# Node needs these to start and to find its temporary directory. SystemRoot
+# is a Windows requirement. No other variable of the test process reaches
+# the harness, so no credential does.
+PASSED_VARIABLES = ("PATH", "HOME", "USERPROFILE", "TMPDIR", "TEMP", "TMP", "SystemRoot")
 CI_VARIABLE = "CI"
 HARNESS_NAME = "resolve_harness.js"
 HARNESS = """\
@@ -93,7 +96,7 @@ class ResolveScriptTest(unittest.TestCase):
 
     def resolve(self, base: str, head: str, payload: dict | None = None, personas_ref: str = PERSONAS_REF):
         """Run the resolve script against one stubbed pull request."""
-        environment = {key: value for key, value in os.environ.items() if not key.startswith(INPUT_PREFIX)}
+        environment = {name: os.environ[name] for name in PASSED_VARIABLES if name in os.environ}
         environment.update({
             "INPUT_PERSONAS_REF": personas_ref,
             "INPUT_PERSONA": "euler",

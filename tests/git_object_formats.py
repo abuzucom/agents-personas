@@ -1,9 +1,7 @@
 """Create test repositories of one git object format.
 
-git init gained --object-format in Git 2.27 as a build option. SHA-256
-repositories became complete in Git 2.29. A git without that support fails
-the init. The helper then names the needed Git version in place of a bare
-process error.
+The SHA-256 fixtures need Git 2.29 or later. A failed init reports the
+error text of git first. A closing note names that version.
 """
 
 import subprocess
@@ -18,6 +16,6 @@ def init_repository(repo: Path, object_format: str, environment: dict) -> None:
     result = subprocess.run(command, capture_output=True, text=True, check=False, env=environment)
     if result.returncode != 0:
         raise AssertionError(
-            f"git init --object-format={object_format} failed: {result.stderr.strip()}. "
-            f"These tests need Git {MIN_SHA256_GIT_VERSION} or later."
+            f"git init --object-format={object_format} failed with: {result.stderr.strip()}. "
+            f"Note: SHA-256 fixtures need Git {MIN_SHA256_GIT_VERSION} or later."
         )
