@@ -19,9 +19,15 @@ with engine_loader.isolated_imports():
 
 
 def _read_format(git_output: bytes) -> str:
-    """Return the format the builder reads from one git reply."""
-    with mock.patch.object(builder, "run_git", return_value=git_output):
-        return builder.read_object_format(REPOSITORY)
+    """Return the format the builder reads from one git reply.
+
+    Every case also requires the one git call that asks for the object format.
+    """
+    with mock.patch.object(builder, "run_git", return_value=git_output) as run_git:
+        try:
+            return builder.read_object_format(REPOSITORY)
+        finally:
+            run_git.assert_called_once_with(REPOSITORY, "rev-parse", "--show-object-format")
 
 
 class ObjectFormatReplyTest(unittest.TestCase):

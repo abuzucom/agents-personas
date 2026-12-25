@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.17.3] (2026-12-25)
+## [1.17.4] (2026-12-25)
 
 ### Added
 - Review pull requests of SHA-256 caller repositories. The resolve script
@@ -35,7 +35,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `tests/test_review_workflow_resolve_script.py`. The tests cover both
   revision lengths, malformed values, the `workflow_run` path, and the
   40-character rule of `personas_ref`. A CI run without Node fails. A
-  local machine without Node skips the module.
+  local machine without Node skips the module. A run head that matches
+  no pull request head fails the script.
+- The object format tests require the one git call that asks for the
+  format. The fixture helper test pins the Git 2.29 text and requires
+  the error text of git in the failure message.
 - `tests/test_review_workflow_object_ids.py` drops the test that matched
   the resolve script text and runs the malformed head case for every
   review job. Both SHA-256 fixtures create repositories through

@@ -35,7 +35,11 @@ const AsyncFunction = (async () => {}).constructor;
 const pull = JSON.parse(process.env.STUB_PULL);
 const payload = JSON.parse(process.env.STUB_PAYLOAD);
 const outputs = {};
-const core = { setOutput: (name, value) => { outputs[name] = value; } };
+const quiet = () => {};
+const core = {
+  setOutput: (name, value) => { outputs[name] = value; },
+  info: quiet, warning: quiet, notice: quiet, debug: quiet,
+};
 const context = { repo: { owner: "example-owner", repo: "example" }, payload };
 const github = {
   paginate: async () => [pull],
@@ -149,6 +153,12 @@ class ResolveScriptTest(unittest.TestCase):
         base, head = "b" * SHA256_HEX_LENGTH, "a" * SHA256_HEX_LENGTH
         completed = self.resolve(base, head, payload={"workflow_run": {"head_sha": head}})
         self.assert_resolves(completed, base, head)
+
+    def test_unmatched_run_head_is_rejected(self):
+        base, head = "b" * SHA256_HEX_LENGTH, "a" * SHA256_HEX_LENGTH
+        payload = {"workflow_run": {"head_sha": "d" * SHA256_HEX_LENGTH}}
+        completed = self.resolve(base, head, payload=payload)
+        self.assert_rejects(completed, "expected one pull request for the run head, found 0")
 
     def test_malformed_run_head_is_rejected(self):
         base, head = "b" * SHA256_HEX_LENGTH, "a" * SHA256_HEX_LENGTH

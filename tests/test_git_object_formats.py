@@ -41,9 +41,22 @@ class InitRepositoryTest(unittest.TestCase):
                 self.assertEqual(shown.stdout.strip(), object_format)
 
     def test_failed_init_names_git_version(self):
-        expected = f"need Git {git_object_formats.MIN_SHA256_GIT_VERSION} or later"
-        with self.assertRaisesRegex(AssertionError, expected):
+        with self.assertRaisesRegex(AssertionError, "need Git 2.29 or later"):
             git_object_formats.init_repository(self.repo, UNKNOWN_FORMAT, GIT_ENV)
+
+    def test_failed_init_shows_git_error(self):
+        direct = subprocess.run(
+            ["git", "-C", str(self.repo), "init", "-q", "-b", "main", f"--object-format={UNKNOWN_FORMAT}"],
+            capture_output=True,
+            text=True,
+            check=False,
+            env=GIT_ENV,
+        )
+        git_error = direct.stderr.strip()
+        self.assertNotEqual(git_error, "")
+        with self.assertRaises(AssertionError) as raised:
+            git_object_formats.init_repository(self.repo, UNKNOWN_FORMAT, GIT_ENV)
+        self.assertIn(git_error, str(raised.exception))
 
 
 if __name__ == "__main__":
