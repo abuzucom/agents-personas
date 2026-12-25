@@ -5,8 +5,10 @@ A Windows runner starts processes and writes files many times slower than a
 Linux runner. Healthy shards that take about one second on Linux took 30 to
 32 seconds there and crossed the 30 second default. On the macOS runner a
 gate transaction test that copies and scans every tracked file passed the
-15 second subprocess limit the default gives. The Linux jobs keep the
-default. A shard that really slows down still fails there.
+15 second subprocess limit the default gives. The hook coverage step of
+check-sync runs the suite under a tracer, and the same test passed that
+limit there. Every other Linux step keeps the default. A shard that really
+slows down still fails there.
 """
 import unittest
 from pathlib import Path
@@ -23,6 +25,9 @@ WINDOWS_SHARD_TIMEOUT = "90"
 MACOS_JOB = "tests-macos"
 MACOS_SHARD_TIMEOUT = "60"
 RAISED_JOBS = (WINDOWS_JOB, MACOS_JOB)
+COVERAGE_JOB = "check-sync"
+COVERAGE_COMMAND = "python scripts/check_hook_coverage.py"
+COVERAGE_SHARD_TIMEOUT = "60"
 
 
 def load_jobs() -> dict:
@@ -68,11 +73,21 @@ class WindowsShardTimeoutTest(unittest.TestCase):
         self.assertGreater(timeout, check_hook_coverage.TEST_SHARD_TIMEOUT_SECONDS)
         self.assertLess(timeout, check_hook_coverage.RESOURCE_SHARD_TIMEOUT_SECONDS)
 
+    def test_coverage_step_sets_timeout(self):
+        steps = [step for step in load_jobs()[COVERAGE_JOB]["steps"]
+                 if step.get("run") == COVERAGE_COMMAND]
+        self.assertEqual(len(steps), 1)
+        variables = steps[0].get("env", {})
+        self.assertEqual(
+            variables.get(check_hook_coverage.TIMEOUT_VARIABLE), COVERAGE_SHARD_TIMEOUT)
+
     def test_other_jobs_keep_default(self):
         for name, job in load_jobs().items():
             if name in RAISED_JOBS:
                 continue
             for step in job.get("steps", ()):
+                if name == COVERAGE_JOB and step.get("run") == COVERAGE_COMMAND:
+                    continue
                 with self.subTest(job=name, step=step.get("name")):
                     self.assertNotIn(
                         check_hook_coverage.TIMEOUT_VARIABLE, step.get("env", {}))

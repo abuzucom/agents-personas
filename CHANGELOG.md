@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.17.1] (2026-12-25)
+## [1.17.2] (2026-12-25)
 
 ### Added
 - Review pull requests of SHA-256 caller repositories. The resolve script
@@ -32,6 +32,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   shard limit less a 5 second reserve. The hook coverage step of
   `check-sync` sets a 60 second shard limit. Two runs of that step
   passed the earlier 15 second limit.
+  `tests/test_windows_shard_timeout.py` requires that setting on the
+  coverage step and keeps the default for every other Linux step.
 - Add `tests/test_gate_operand_branches.py`. The hook coverage step of
   `check-sync` reported five unreached statements in
   `hooks/_gate_core.py` and `hooks/reinject_agents_policy.py`. The new
