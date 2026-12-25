@@ -67,6 +67,9 @@ side.
   hexadecimal characters. The length must match the object format of the
   reviewed repository. `personas_ref` stays a 40-character commit SHA of
   this repository.
+- The engine needs Git 2.25 or later. It reads the object format with
+  `git rev-parse --show-object-format`. GitHub asks for Git 2.30 or later
+  on a SHA-256 repository.
 - Pass the provider key as the `MODEL_API_KEY` secret.
 - `examples/always-on-caller.yml` runs foucault and euler on every pull
   request after CI.
