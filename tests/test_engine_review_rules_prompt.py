@@ -1,9 +1,9 @@
 """Test envelope.with_review_rules on prompts that already hold rules or end in whitespace.
 
-The helper appends the untrusted input rule, the findings-only rule, and the
-distinct findings rule in that order. A rule the prompt already holds keeps
-its place and appears once. Trailing whitespace of the persona prompt never
-leaves a blank run before the first appended rule.
+The helper appends the untrusted input rule and the report contract in that
+order. A rule the prompt already holds keeps its place and appears once.
+Trailing whitespace of the persona prompt never leaves a blank run before
+the first appended rule.
 """
 
 import unittest
@@ -13,7 +13,7 @@ from tests import engine_loader
 with engine_loader.isolated_imports():
     envelope = engine_loader.load_module("envelope", engine_loader.REPO_ROOT / "engine" / "envelope.py")
 
-RULES = (envelope.FENCE_RULE, envelope.FINDINGS_ONLY_RULE, envelope.DISTINCT_FINDINGS_RULE)
+RULES = (envelope.FENCE_RULE, envelope.REPORT_CONTRACT)
 
 
 class ReviewRulesPromptTest(unittest.TestCase):
@@ -37,6 +37,12 @@ class ReviewRulesPromptTest(unittest.TestCase):
                 prompt = envelope.with_review_rules("Persona." + suffix)
                 self.assertTrue(prompt.startswith(f"Persona.\n\n{envelope.FENCE_RULE}\n"))
                 self.assertNotIn("\n\n\n", prompt)
+
+    def test_earlier_names_hold_contract(self):
+        self.assertIs(envelope.FINDINGS_ONLY_RULE, envelope.REPORT_CONTRACT)
+        self.assertIs(envelope.DISTINCT_FINDINGS_RULE, envelope.REPORT_CONTRACT)
+        self.assertIs(envelope.with_findings_only_rule, envelope.with_report_contract)
+        self.assertIs(envelope.with_distinct_findings_rule, envelope.with_report_contract)
 
     def test_rule_order(self):
         prompt = envelope.with_review_rules("Persona.")

@@ -2,9 +2,10 @@
 
 A review model can print one defect many times: as exact copies, as one block
 per character or value that the same code path handles, or as later blocks
-that read "Same as above". engine/run_review.py appends the distinct findings
-rule to every persona prompt before any adapter runs, so every model and
-every persona reads it.
+that read "Same as above". engine/run_review.py appends the report contract
+to every persona prompt before any adapter runs, so every model and every
+persona reads it. The contract asks for one block per defect and quotes no
+pointer phrase. DISTINCT_FINDINGS_RULE is an earlier name of the contract.
 """
 
 import json
@@ -35,10 +36,9 @@ class DistinctFindingsRuleTest(unittest.TestCase):
                 self.assertEqual(prompt.count(envelope.FENCE_RULE), 1)
                 self.assertEqual(prompt.count(envelope.FINDINGS_ONLY_RULE), 1)
                 self.assertEqual(prompt.count(envelope.DISTINCT_FINDINGS_RULE), 1)
-                self.assertLess(prompt.index(envelope.FENCE_RULE), prompt.index(envelope.FINDINGS_ONLY_RULE))
-                self.assertLess(
-                    prompt.index(envelope.FINDINGS_ONLY_RULE), prompt.index(envelope.DISTINCT_FINDINGS_RULE)
-                )
+                # One report contract holds both earlier rules. It follows the untrusted input rule.
+                self.assertIs(envelope.FINDINGS_ONLY_RULE, envelope.DISTINCT_FINDINGS_RULE)
+                self.assertLess(prompt.index(envelope.FENCE_RULE), prompt.index(envelope.DISTINCT_FINDINGS_RULE))
 
     def test_rule_appended_once(self):
         prompt = envelope.with_distinct_findings_rule("Persona prompt.")
@@ -47,18 +47,16 @@ class DistinctFindingsRuleTest(unittest.TestCase):
 
     def test_rule_forbids_rehashed_findings(self):
         rule = envelope.DISTINCT_FINDINGS_RULE
-        self.assertIn("Report each defect once", rule)
-        self.assertIn("one block", rule)
-        self.assertIn("Same as above", rule)
-        for prohibition in (
-            "Never print a block twice.",
-            "Never split one defect into several blocks",
-            "Never manufacture a second reading of a defect",
-            "A block never refers to another block",
-            "Each VERDICT_JSON entry matches one block.",
+        # The contract states each requirement as what to write.
+        for requirement in (
+            "Write one block per defect.",
+            "One cause with one required change is one defect",
+            "Name the affected variants inside that one block.",
+            "Each block states its own What, Why it matters, and Fix in full.",
+            "VERDICT_JSON holds one findings entry per block.",
         ):
-            with self.subTest(prohibition=prohibition):
-                self.assertIn(prohibition, rule)
+            with self.subTest(requirement=requirement):
+                self.assertIn(requirement, rule)
 
     def test_rule_phrases_fail_validation(self):
         validator = fixture.run_review.check_review_response
@@ -72,7 +70,8 @@ class DistinctFindingsRuleTest(unittest.TestCase):
         payload = {"mode": "PR", "verdict": "NEEDS-HUMAN", "findings": [finding, {**finding, "line": 2}]}
         for phrase in ("Same as above.", "See above.", "Ditto."):
             with self.subTest(phrase=phrase):
-                self.assertIn(phrase.rstrip("."), envelope.DISTINCT_FINDINGS_RULE)
+                # The contract quotes no pointer phrase. The validator alone rejects each one.
+                self.assertNotIn(phrase.rstrip("."), envelope.DISTINCT_FINDINGS_RULE)
                 referring = block.replace("  What: the parser drops the empty part.", f"  What: {phrase}")
                 reply = (
                     f"{block}\n\n{referring}\n\nVERDICT: NEEDS-HUMAN - findings\nVERDICT_JSON: {json.dumps(payload)}\n"

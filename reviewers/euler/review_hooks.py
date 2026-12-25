@@ -1,7 +1,8 @@
 """euler review hooks for the engine: the prescan, the QUALITY.md reply rules, and prescan BLOCK.
 
 engine/build_pr_case.py calls case_context in the build stage, which holds
-no provider key. engine/run_review.py calls validate_reply on each reply and
+no provider key. engine/run_review.py calls validate_reply on each reply,
+required_verdict on a retry reply that failed validation, and
 forced_verdict on the run.
 """
 
@@ -43,6 +44,21 @@ def validate_reply(payload: dict, response: str, envelope: dict) -> list[str]:
     """Return every QUALITY.md problem in one reply."""
     del payload
     return quality_reply.validate(response, review_context(envelope), CLASSES)
+
+
+def required_verdict(payload: dict, envelope: dict) -> str:
+    """Return the minimum verdict that the QUALITY.md tiers and the coverage demand for one reply.
+
+    validate_reply rejects a verdict below this minimum. The engine raises
+    such a verdict after the retry, so a confirmed Blocking finding never
+    leaves a review as NEEDS-HUMAN with no finding.
+    """
+    findings = payload.get("findings")
+    items = [item for item in findings if isinstance(item, dict)] if isinstance(findings, list) else []
+    required = quality_reply.required_verdict(items, CLASSES)
+    if required == "APPROVE" and review_context(envelope).unreviewed:
+        return "NEEDS-HUMAN"
+    return required
 
 
 def forced_verdict(context: dict) -> tuple[str, str] | None:
