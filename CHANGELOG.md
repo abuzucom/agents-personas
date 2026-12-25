@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.17.3] (2026-12-25)
+## [1.17.4] (2026-12-25)
 
 ### Added
 - Review pull requests of SHA-256 caller repositories. The resolve script
@@ -32,8 +32,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   run take 25 of the 30 default seconds. A second run in the class then
   met the shard limit first, and the runner stopped the class without
   the error of the hung run. The 60 second setting on the hook coverage
-  step still gives each run 30 seconds. Active human approval covers the
-  edit to that existing test.
+  step still gives each run 30 seconds. The comment in that test states
+  the guarantee for one hung run alone. Active human approval covers
+  each edit to that existing test.
 - Raise the subprocess limit of the gate transaction tests. The hook
   coverage step of `check-sync` sets a 60 second shard limit. Two runs
   of that step passed the earlier 15 second limit.

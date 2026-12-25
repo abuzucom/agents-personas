@@ -22,8 +22,9 @@ try:
 except ImportError:
     from test_pi_broker_snapshot import copy_gate_root
 
-# Each script run gets half of the shard limit. A hung run then stops with
-# its own TimeoutExpired before the shard runner kills the whole class.
+# Each script run gets half of the shard limit. One hung run then stops
+# with its own TimeoutExpired before the shard runner kills the whole
+# class. A second hung run meets the shard limit first.
 SHARD_LIMIT_SHARE = 2
 TIMEOUT_SECONDS = read_test_limits(os.environ)[1] / SHARD_LIMIT_SHARE
 SCRIPT = "scripts/complete_gate_adoption.py"
