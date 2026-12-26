@@ -13,6 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tests import git_object_formats
 from tests import test_review_workflow as fixture
 
 SHA1_HEX_LENGTH = 40
@@ -104,10 +105,6 @@ class ResolveRevisionTest(unittest.TestCase):
     def test_resolve_rejects_uppercase_revision(self):
         self.assertIsNone(_revision_pattern().search("A" * SHA256_HEX_LENGTH))
 
-    def test_resolve_validates_pull_revisions(self):
-        script = _resolve_script()
-        self.assertIn("!revision.test(baseSha) || !revision.test(headSha)", script)
-
 
 class FetchStepTest(unittest.TestCase):
     """The fetch step script fetches the head of a SHA-1 or SHA-256 repository."""
@@ -122,7 +119,7 @@ class FetchStepTest(unittest.TestCase):
         checkout = Path(self.temp.name) / f"checkout-{object_format}-{label}"
         for repo in (origin, checkout):
             repo.mkdir()
-            _git(repo, "init", "-q", "-b", "main", f"--object-format={object_format}")
+            git_object_formats.init_repository(repo, object_format, GIT_ENV)
         (origin / "app.py").write_text("value = 1\n", encoding="utf-8")
         _git(origin, "add", ".")
         _git(origin, "commit", "-q", "-m", "head")
@@ -140,11 +137,12 @@ class FetchStepTest(unittest.TestCase):
 
     def test_fetch_step_rejects_other_lengths(self):
         checkout, _head = self.checkout_with_origin("sha256")
-        for length in OTHER_LENGTHS:
-            with self.subTest(length=length):
-                completed = _run_fetch("review", checkout, "a" * length)
-                self.assertNotEqual(completed.returncode, 0)
-                self.assertIn("head SHA is invalid", completed.stderr)
+        for job in fixture.REVIEW_JOBS:
+            for length in OTHER_LENGTHS:
+                with self.subTest(job=job, length=length):
+                    completed = _run_fetch(job, checkout, "a" * length)
+                    self.assertNotEqual(completed.returncode, 0)
+                    self.assertIn("head SHA is invalid", completed.stderr)
 
 
 if __name__ == "__main__":

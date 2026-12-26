@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests import engine_loader
+from tests import engine_loader, git_object_formats
 
 ENGINE_DIR = Path(__file__).resolve().parent.parent / "engine"
 SHA1_HEX_LENGTH = 40
@@ -54,7 +54,7 @@ class RepositoryFixture(unittest.TestCase):
         self.repo = Path(self.temp.name) / "repo"
         self.out = Path(self.temp.name) / "out"
         self.repo.mkdir()
-        _git(self.repo, "init", "-q", "-b", "main", f"--object-format={self.object_format}")
+        git_object_formats.init_repository(self.repo, self.object_format, GIT_ENV)
         _git(self.repo, "config", "maintenance.auto", "false")
         self.base = self.commit("keep.txt", "base\n")
         self.head = self.commit(HEAD_FILE, HEAD_TEXT)

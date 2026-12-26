@@ -38,6 +38,10 @@ import reviewers  # resolved through the path set above
 # A full object ID holds 40 hexadecimal characters under SHA-1 and 64 under
 # SHA-256. The keys are the names git rev-parse --show-object-format prints.
 OBJECT_ID_HEX_LENGTHS = {"sha1": 40, "sha256": 64}
+# git rev-parse gained this option in Git 2.25. An older git prints the
+# unknown option back in place of a format name.
+OBJECT_FORMAT_OPTION = "--show-object-format"
+MIN_GIT_VERSION = "2.25"
 FULL_SHA = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 # git ls-tree -l prints mode, type, object, and size before the path.
 LS_TREE_LONG_FIELDS = 4
@@ -460,7 +464,12 @@ def chunk_budget(options: BuildOptions, changed: list[str], context: dict | None
 
 def read_object_format(repo: Path) -> str:
     """Return the object format name of the repository, such as sha1 or sha256."""
-    name = run_git(repo, "rev-parse", "--show-object-format").decode("ascii", errors="replace").strip()
+    name = run_git(repo, "rev-parse", OBJECT_FORMAT_OPTION).decode("ascii", errors="replace").strip()
+    if name == OBJECT_FORMAT_OPTION:
+        raise ValueError(
+            f"git does not know {OBJECT_FORMAT_OPTION} and names no object format. "
+            f"Install Git {MIN_GIT_VERSION} or later."
+        )
     if name not in OBJECT_ID_HEX_LENGTHS:
         raise ValueError(f"object format {name!r} is unknown. Use a SHA-1 or SHA-256 repository.")
     return name

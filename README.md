@@ -67,6 +67,9 @@ side.
   hexadecimal characters. The length must match the object format of the
   reviewed repository. `personas_ref` accepts both lengths too. This
   repository uses SHA-1. Its commits hold 40 characters.
+- The engine needs Git 2.25 or later. It reads the object format with
+  `git rev-parse --show-object-format`. GitHub asks for Git 2.30 or later
+  on a SHA-256 repository.
 - Pass the provider key as the `MODEL_API_KEY` secret.
 - `examples/always-on-caller.yml` runs foucault and euler on every pull
   request after CI.
@@ -148,7 +151,9 @@ each pin bump. A change to the pins alone does not satisfy this rule.
 
 ## Verifying changes
 
-- `python scripts/run_tests.py` runs the test suite.
+- `python scripts/run_tests.py` runs the test suite. The suite needs Git
+  2.29 or later for its SHA-256 fixtures. The resolve script tests need
+  Node. A machine without Node skips that module.
 - `make lint PYTHON=python` runs the prose and policy checks.
 - `make lint-code` runs ruff, mypy, and yamllint. Install the hash-pinned
   tools first with `python -m pip install --require-hashes -r
