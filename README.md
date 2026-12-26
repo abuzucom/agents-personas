@@ -67,6 +67,11 @@ side.
   hexadecimal characters. The length must match the object format of the
   reviewed repository. `personas_ref` accepts both lengths too. This
   repository uses SHA-1. Its commits hold 40 characters.
+- The resolve step asks GitHub for the hash algorithm of the caller
+  repository. A pull request revision of the other length fails that
+  step. A failed lookup or an unknown reply writes a warning. The step
+  then accepts either length. The engine still checks the length against
+  the object format of its checkout.
 - The engine needs Git 2.25 or later. It reads the object format with
   `git rev-parse --show-object-format`. GitHub asks for Git 2.30 or later
   on a SHA-256 repository.
