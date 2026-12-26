@@ -14,7 +14,19 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.17.4] (2026-12-25)
+## [1.17.7] (2026-12-26)
+
+### Fixed
+- `tests/test_complete_gate_adoption_main.py` gives each script run half
+  of the shard limit again. The limit less a 5 second reserve let one
+  run take 25 of the 30 default seconds. A second run in the class then
+  met the shard limit first, and the runner stopped the class without
+  the error of the hung run. The 60 second setting on the hook coverage
+  step still gives each run 30 seconds. The comment in that test states
+  the guarantee for one hung run alone. Active human approval covers
+  each edit to that existing test.
+
+## [1.17.6] (2026-12-25)
 
 ### Added
 - Review pull requests of SHA-256 caller repositories. The resolve script
@@ -27,17 +39,36 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   keeps the 40-character check.
 
 ### Fixed
-- `tests/test_complete_gate_adoption_main.py` gives each script run half
-  of the shard limit again. The limit less a 5 second reserve let one
-  run take 25 of the 30 default seconds. A second run in the class then
-  met the shard limit first, and the runner stopped the class without
-  the error of the hung run. The 60 second setting on the hook coverage
-  step still gives each run 30 seconds. The comment in that test states
-  the guarantee for one hung run alone. Active human approval covers
-  each edit to that existing test.
-- Raise the subprocess limit of the gate transaction tests. The hook
-  coverage step of `check-sync` sets a 60 second shard limit. Two runs
-  of that step passed the earlier 15 second limit.
+- `engine/build_pr_case.py` names Git 2.25 when an older Git prints
+  `--show-object-format` back in place of an object format. The earlier
+  message called that reply an unknown format. `README.md` states the
+  minimum Git version. Add `tests/test_engine_object_format_errors.py`.
+- Run the resolve script of `.github/workflows/review.yml` under Node in
+  `tests/test_review_workflow_resolve_script.py`. The tests cover both
+  revision lengths, malformed values, the `workflow_run` path, and the
+  40-character rule of `personas_ref`. A CI run without Node fails. A
+  local machine without Node skips the module. A run head that matches
+  no pull request head fails the script.
+- The object format tests require the one git call that asks for the
+  format. The fixture helper test pins the Git 2.29 text and requires
+  the error text of git in the failure message.
+- The Node harness of the resolve script tests receives an allowlist of
+  environment variables. No credential variable of the test process
+  reaches it. `tests/git_object_formats.py` states one Git version and
+  reports the error text of git before the version note.
+- The resolve script tests cover two pull requests that match one run
+  head. The script rejects that case. `README.md` states the Git 2.29
+  and Node needs of the test suite.
+- `tests/test_review_workflow_object_ids.py` drops the test that matched
+  the resolve script text and runs the malformed head case for every
+  review job. Both SHA-256 fixtures create repositories through
+  `tests/git_object_formats.py`. That helper names Git 2.29 on a failed
+  init. Active human approval covers each edit to an existing test.
+- Raise the subprocess limit of the gate transaction tests.
+  `tests/test_complete_gate_adoption_main.py` gives each script run the
+  shard limit less a 5 second reserve. The hook coverage step of
+  `check-sync` sets a 60 second shard limit. Two runs of that step
+  passed the earlier 15 second limit.
   `tests/test_windows_shard_timeout.py` requires that setting on the
   coverage step and keeps the default for every other Linux step.
 - Add `tests/test_gate_operand_branches.py`. The hook coverage step of
