@@ -158,10 +158,17 @@ class ResolveScriptTest(unittest.TestCase):
         completed = self.resolve("b" * SHA256_HEX_LENGTH, "A" * SHA256_HEX_LENGTH)
         self.assert_rejects(completed, "pull request revisions are invalid")
 
-    def test_personas_ref_rejects_sha256_length(self):
+    def test_personas_ref_accepts_sha256_length(self):
         base, head = "b" * SHA256_HEX_LENGTH, "a" * SHA256_HEX_LENGTH
         completed = self.resolve(base, head, personas_ref="c" * SHA256_HEX_LENGTH)
-        self.assert_rejects(completed, "personas_ref must be a full 40-character commit SHA")
+        self.assert_resolves(completed, base, head)
+
+    def test_malformed_personas_ref_is_rejected(self):
+        base, head = "b" * SHA256_HEX_LENGTH, "a" * SHA256_HEX_LENGTH
+        for length in OTHER_LENGTHS:
+            with self.subTest(length=length):
+                completed = self.resolve(base, head, personas_ref="c" * length)
+                self.assert_rejects(completed, "personas_ref must be a full commit SHA of 40 or 64 characters")
 
     def test_workflow_run_head_resolves(self):
         base, head = "b" * SHA256_HEX_LENGTH, "a" * SHA256_HEX_LENGTH

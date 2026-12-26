@@ -21,7 +21,9 @@ from .common import (
 )
 
 EXACT_SEMVER = re.compile(r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
-FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
+# A full commit ID holds 40 hexadecimal characters under SHA-1 and 64 under
+# SHA-256.
+FULL_SHA = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 USES_LINE = re.compile(r"^\s*-?\s*uses:\s*['\"]?([^'\"\s#]+)")
 REQUIREMENT_NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 HASH_OPTION = re.compile(r"\s--hash=\S+")
