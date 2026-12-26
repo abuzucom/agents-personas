@@ -14,9 +14,17 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.18.5] (2026-12-26)
+## [1.19.1] (2026-12-26)
 
 ### Added
+- The resolve script of `.github/workflows/review.yml` asks GitHub for
+  the hash algorithm of the caller repository. A `sha1` reply requires
+  40-character pull request revisions. A `sha256` reply requires 64. A
+  revision of the other length fails the resolve step. A failed lookup
+  or an unknown reply writes a warning and keeps the earlier 40 or 64
+  character check. `tests/test_review_workflow_resolve_script.py` gains
+  six cases and a stub for the request. Active human approval covers the
+  edit to that existing test.
 - The euler pin check counts a 64-character commit ID as a pin. The D1
   check in `reviewers/euler/scripts/quality_checks/dependencies.py`
   accepts 40 or 64 lowercase hexadecimal characters for an action,

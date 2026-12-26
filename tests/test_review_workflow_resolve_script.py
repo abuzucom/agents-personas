@@ -41,11 +41,22 @@ const outputs = {};
 const quiet = () => {};
 const core = {
   setOutput: (name, value) => { outputs[name] = value; },
-  info: quiet, warning: quiet, notice: quiet, debug: quiet,
+  warning: (message) => { console.error(`warning: ${message}`); },
+  info: quiet, notice: quiet, debug: quiet,
 };
 const context = { repo: { owner: "example-owner", repo: "example" }, payload };
+const HASH_ALGORITHM_ROUTE = "GET /repos/{owner}/{repo}/hash-algorithm";
 const github = {
   paginate: async () => Array(Number(process.env.STUB_MATCH_COUNT)).fill(pull),
+  // An empty STUB_HASH_ALGORITHM or any other route answers like a missing
+  // endpoint. A script that asks another route then gets no object format.
+  request: async (route) => {
+    const algorithm = process.env.STUB_HASH_ALGORITHM;
+    if (route !== HASH_ALGORITHM_ROUTE || !algorithm) {
+      throw Object.assign(new Error("Not Found"), { status: 404 });
+    }
+    return { data: { hash_algorithm: algorithm } };
+  },
   rest: {
     pulls: { get: async () => ({ data: pull }) },
     repos: { listPullRequestsAssociatedWithCommit: null },
@@ -101,10 +112,13 @@ class ResolveScriptTest(unittest.TestCase):
         payload: dict | None = None,
         personas_ref: str = PERSONAS_REF,
         match_count: int = 1,
+        hash_algorithm: str = "",
     ):
         """Run the resolve script against one stubbed pull request.
 
         The commit lookup of the workflow_run path returns match_count copies of it.
+        The hash-algorithm request returns hash_algorithm. An empty value fails
+        that request with status 404.
         """
         environment = {name: os.environ[name] for name in PASSED_VARIABLES if name in os.environ}
         environment.update({
@@ -114,6 +128,7 @@ class ResolveScriptTest(unittest.TestCase):
             "STUB_PULL": json.dumps(_pull(base, head)),
             "STUB_PAYLOAD": json.dumps(payload or {"pull_request": {"number": PULL_NUMBER}}),
             "STUB_MATCH_COUNT": str(match_count),
+            "STUB_HASH_ALGORITHM": hash_algorithm,
         })
         return subprocess.run(
             [self.node, str(self.harness)],
@@ -193,6 +208,44 @@ class ResolveScriptTest(unittest.TestCase):
             with self.subTest(length=length):
                 payload = {"workflow_run": {"head_sha": "a" * length}}
                 self.assert_rejects(self.resolve(base, head, payload=payload), "workflow run head SHA is invalid")
+
+    def test_sha256_repository_accepts_sha256_revisions(self):
+        base, head = "b" * SHA256_HEX_LENGTH, "a" * SHA256_HEX_LENGTH
+        completed = self.resolve(base, head, hash_algorithm="sha256")
+        self.assert_resolves(completed, base, head)
+        self.assertNotIn("warning:", completed.stderr)
+
+    def test_sha1_repository_accepts_sha1_revisions(self):
+        base, head = "b" * SHA1_HEX_LENGTH, "a" * SHA1_HEX_LENGTH
+        completed = self.resolve(base, head, hash_algorithm="sha1")
+        self.assert_resolves(completed, base, head)
+        self.assertNotIn("warning:", completed.stderr)
+
+    def test_sha1_repository_rejects_sha256_revisions(self):
+        base, head = "b" * SHA256_HEX_LENGTH, "a" * SHA256_HEX_LENGTH
+        completed = self.resolve(base, head, hash_algorithm="sha1")
+        self.assert_rejects(completed, "pull request revisions do not match the sha1 object format")
+
+    def test_sha256_repository_rejects_sha1_revisions(self):
+        base, head = "b" * SHA1_HEX_LENGTH, "a" * SHA1_HEX_LENGTH
+        completed = self.resolve(base, head, hash_algorithm="sha256")
+        self.assert_rejects(completed, "pull request revisions do not match the sha256 object format")
+
+    def test_failed_lookup_keeps_length_check(self):
+        for length in (SHA1_HEX_LENGTH, SHA256_HEX_LENGTH):
+            with self.subTest(length=length):
+                base, head = "b" * length, "a" * length
+                completed = self.resolve(base, head)
+                self.assert_resolves(completed, base, head)
+                self.assertIn("warning: hash algorithm lookup failed with status 404", completed.stderr)
+
+    def test_unknown_algorithm_keeps_length_check(self):
+        for length in (SHA1_HEX_LENGTH, SHA256_HEX_LENGTH):
+            with self.subTest(length=length):
+                base, head = "b" * length, "a" * length
+                completed = self.resolve(base, head, hash_algorithm="sha3")
+                self.assert_resolves(completed, base, head)
+                self.assertIn("warning: hash algorithm lookup returned an unknown value", completed.stderr)
 
 
 if __name__ == "__main__":

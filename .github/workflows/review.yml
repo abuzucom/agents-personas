@@ -228,6 +228,30 @@ jobs:
             if (!revision.test(baseSha) || !revision.test(headSha)) {
               throw new Error("pull request revisions are invalid");
             }
+            // GitHub reports the object format of the repository. The length
+            // of an object ID alone does not prove it. A fork keeps the
+            // format of its parent. A failed or unknown reply keeps the 40
+            // or 64 character check above.
+            const formatLengths = { sha1: 40, sha256: 64 };
+            const fallback = "The 40 or 64 character check stays in force.";
+            let algorithm = "";
+            let replied = false;
+            try {
+              const reply = await github.request("GET /repos/{owner}/{repo}/hash-algorithm", {
+                owner: context.repo.owner, repo: context.repo.repo,
+              });
+              algorithm = String(reply.data?.hash_algorithm || "");
+              replied = true;
+            } catch (error) {
+              core.warning(`hash algorithm lookup failed with status ${Number(error.status) || 0}. ${fallback}`);
+            }
+            const formatLength = Object.hasOwn(formatLengths, algorithm) ? formatLengths[algorithm] : 0;
+            if (replied && !formatLength) {
+              core.warning(`hash algorithm lookup returned an unknown value. ${fallback}`);
+            }
+            if (formatLength && (baseSha.length !== formatLength || headSha.length !== formatLength)) {
+              throw new Error(`pull request revisions do not match the ${algorithm} object format of the repository`);
+            }
             if (!repository.test(headName) || !headUrl.startsWith("https://github.com/")) {
               throw new Error("pull request head repository is invalid");
             }
