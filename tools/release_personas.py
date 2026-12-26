@@ -48,7 +48,9 @@ GZIP_MTIME = 0
 GZIP_LEVEL = 9
 VERSION_PATTERN = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 SIGNER_WORKFLOW = f"{REPOSITORY}/.github/workflows/release.yml"
-COMMIT_SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
+# A full commit ID holds 40 hexadecimal characters under SHA-1 and 64 under
+# SHA-256.
+COMMIT_SHA_PATTERN = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
 CHANGELOG_HEADING = re.compile(r"^## \[([^\]\n]*)\]", re.MULTILINE)
 # The wrapper workflows that callers pin, in docs/migration.md order.
 CALLER_WORKFLOWS = (

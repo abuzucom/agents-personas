@@ -14,9 +14,28 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.17.7] (2026-12-26)
+## [1.18.4] (2026-12-26)
+
+### Added
+- The euler pin check counts a 64-character commit ID as a pin. The D1
+  check in `reviewers/euler/scripts/quality_checks/dependencies.py`
+  accepts 40 or 64 lowercase hexadecimal characters for an action,
+  reusable workflow, or git dependency pin. A branch or tag with a
+  64-character hexadecimal name in a SHA-1 repository now passes as a
+  pin. Add `tests/test_euler_sha256_pins.py`.
+- `tools/release_personas.py` accepts a 40 or 64 character commit for the
+  usage block. The resolve script of `.github/workflows/review.yml`
+  accepts a `personas_ref` of 40 or 64 characters to match. The engine
+  checkout step still requires the checked out commit to equal
+  `personas_ref`. Add `tests/test_release_personas_sha256_notes.py`. One
+  test checks the printed `personas_ref` against the workflow rule.
 
 ### Fixed
+- `tests/test_review_workflow_resolve_script.py` follows the wider
+  `personas_ref` rule. One case requires the resolve script to accept a
+  64-character `personas_ref`. Another requires a rejection of every
+  other length. Active human approval covers the edit to that existing
+  test.
 - `tests/test_complete_gate_adoption_main.py` gives each script run half
   of the shard limit again. The limit less a 5 second reserve let one
   run take 25 of the 30 default seconds. A second run in the class then

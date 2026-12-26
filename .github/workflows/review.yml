@@ -164,11 +164,11 @@ jobs:
           INPUT_SAME_REPOSITORY_ONLY: ${{ inputs.same_repository_only }}
         with:
           script: |
-            // personas_ref names a commit of abuzucom/agents-personas. That
-            // repository uses 40-character SHA-1 commit IDs.
-            const personasRef = /^[0-9a-f]{40}$/;
-            // A caller repository names a commit with 40 characters under
-            // SHA-1 and 64 under SHA-256.
+            // A full commit ID holds 40 characters under SHA-1 and 64 under
+            // SHA-256. The pattern covers personas_ref and both pull request
+            // revisions. A later step compares personas_ref with the commit
+            // of the engine checkout. A branch or tag name of either length
+            // fails that comparison.
             const revision = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
             const repository =/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
             const name = /^[a-z][a-z0-9-]{0,31}$/;
@@ -178,8 +178,8 @@ jobs:
             // record the truncation.
             const MAX_BODY_CHARS = 20001;
             const env = process.env;
-            if (!personasRef.test(env.INPUT_PERSONAS_REF || "")) {
-              throw new Error("personas_ref must be a full 40-character commit SHA");
+            if (!revision.test(env.INPUT_PERSONAS_REF || "")) {
+              throw new Error("personas_ref must be a full commit SHA of 40 or 64 characters");
             }
             if (!name.test(env.INPUT_PERSONA || "")) {
               throw new Error("persona must be a lowercase persona name");

@@ -65,8 +65,8 @@ side.
 - A caller repository may use SHA-1 or SHA-256 object IDs. The review
   workflow and the engine accept a pull request revision of 40 or 64
   hexadecimal characters. The length must match the object format of the
-  reviewed repository. `personas_ref` stays a 40-character commit SHA of
-  this repository.
+  reviewed repository. `personas_ref` accepts both lengths too. This
+  repository uses SHA-1. Its commits hold 40 characters.
 - The engine needs Git 2.25 or later. It reads the object format with
   `git rev-parse --show-object-format`. GitHub asks for Git 2.30 or later
   on a SHA-256 repository.
