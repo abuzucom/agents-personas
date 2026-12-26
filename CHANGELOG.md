@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.18.2] (2026-12-26)
+## [1.18.3] (2026-12-26)
 
 ### Added
 - The euler pin check counts a 64-character commit ID as a pin. The D1
@@ -29,6 +29,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   checkout step still requires the checked out commit to equal
   `personas_ref`. Add `tests/test_release_personas_sha256_notes.py`. One
   test checks the printed `personas_ref` against the workflow rule.
+
+### Fixed
+- `tests/test_review_workflow_resolve_script.py` follows the wider
+  `personas_ref` rule. One case requires the resolve script to accept a
+  64-character `personas_ref`. Another requires a rejection of every
+  other length. Active human approval covers the edit to that existing
+  test.
 
 ## [1.17.6] (2026-12-25)
 
