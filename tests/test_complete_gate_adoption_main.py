@@ -22,14 +22,11 @@ try:
 except ImportError:
     from test_pi_broker_snapshot import copy_gate_root
 
-# Each script run gets the shard limit less a reserve. A hung run then stops
-# with its own TimeoutExpired before the shard runner kills the whole class.
-# A shard limit shorter than twice the reserve keeps half of the limit.
+# Each script run gets half of the shard limit. One hung run then stops
+# with its own TimeoutExpired before the shard runner kills the whole
+# class. A second hung run meets the shard limit first.
 SHARD_LIMIT_SHARE = 2
-SHARD_RESERVE_SECONDS = 5
-SHARD_LIMIT_SECONDS = read_test_limits(os.environ)[1]
-TIMEOUT_SECONDS = max(SHARD_LIMIT_SECONDS - SHARD_RESERVE_SECONDS,
-                      SHARD_LIMIT_SECONDS / SHARD_LIMIT_SHARE)
+TIMEOUT_SECONDS = read_test_limits(os.environ)[1] / SHARD_LIMIT_SHARE
 SCRIPT = "scripts/complete_gate_adoption.py"
 CANDIDATE = ".gate-staging/candidate"
 SKILL_COPY = ".agents/skills/pr-steward/SKILL.md"

@@ -14,6 +14,18 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.17.7] (2026-12-26)
+
+### Fixed
+- `tests/test_complete_gate_adoption_main.py` gives each script run half
+  of the shard limit again. The limit less a 5 second reserve let one
+  run take 25 of the 30 default seconds. A second run in the class then
+  met the shard limit first, and the runner stopped the class without
+  the error of the hung run. The 60 second setting on the hook coverage
+  step still gives each run 30 seconds. The comment in that test states
+  the guarantee for one hung run alone. Active human approval covers
+  each edit to that existing test.
+
 ## [1.17.6] (2026-12-25)
 
 ### Added
