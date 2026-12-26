@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.19.0] (2026-12-26)
+## [1.19.1] (2026-12-26)
 
 ### Added
 - The resolve script of `.github/workflows/review.yml` asks GitHub for
@@ -52,6 +52,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   step still gives each run 30 seconds. The comment in that test states
   the guarantee for one hung run alone. Active human approval covers
   each edit to that existing test.
+- `tests/test_complete_gate_adoption_main.py` gives each script run the
+  shard limit less a 5 second reserve again. Half of the limit left a
+  Windows run 45 of 90 seconds. `tests/test_gate_transaction_route.py`
+  imports that limit. Its `CandidateRefusalTest` class reached the shard
+  limit on two of five Windows runs under the half limit. No observed
+  Windows run under the earlier limit timed out there. Add
+  `tests/test_gate_run_limit.py`. Active human approval covers the edit
+  to that existing test.
 
 ## [1.17.6] (2026-12-25)
 
