@@ -22,7 +22,9 @@ SUPPRESSION_MARKERS = (
     "// no" + "lint",
 )
 WEAKENED_CI_PATTERN = re.compile(r"^\s*continue-on-error:\s*true\b")
-JS_EMPTY_CATCH = re.compile(r"\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}")
+# The binding stops at the next parenthesis, so repeated unclosed "catch(" text
+# never rescans the file. The possessive repeats never retry a whitespace run.
+JS_EMPTY_CATCH = re.compile(r"\bcatch\s*+(?:\([^()]*+\)\s*+)?\{\s*+\}")
 JS_DEBUGGER = re.compile(r"^\s*debugger\s*;?\s*$")
 JS_CONSOLE_LOG = re.compile(r"\bconsole\.log\s*\(")
 URL_PATTERN = re.compile(r"https?://([A-Za-z0-9.-]+)")

@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.20.3] (2026-12-28)
+## [1.20.4] (2026-12-28)
 
 ### Added
 - Adopt the pi client files of `abuzucom/agents`. `integrations/pi/` holds
@@ -107,6 +107,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The euler regex scan skips regex literals on JavaScript lines above 2,000
   characters. Such a line cost quadratic time and memory. An index of line
   starts replaces a newline count per match.
+- The euler empty catch scan stops at the next parenthesis. Repeated unclosed
+  `catch(` text no longer costs quadratic time. Add
+  `tests/test_euler_catch_scan.py`.
 - The euler and generay prescans filter findings against sets that each run
   builds once.
 - Add `tests/test_prescan_scaling.py`. It counts parses, line reads, and set
