@@ -158,6 +158,12 @@ The broker records every decision with its tool name and reason in
 elsewhere. `PI_BROKER_STATE` overrides it. Read the log to find the denial
 behind a stopped session.
 
+`decisions.checkpoint.json` sits beside the log. It holds the SHA-256 digest
+of the verified part of the log. Each decision hashes that part and parses
+only later records. A difference or an unusable checkpoint runs the full
+scan. The agent's user can forge the checkpoint. `broker/pi_broker.py status`
+ignores it and always checks every record.
+
 On Windows, `scripts/trusted_gh.py` reads `.comment-drafts/` files through
 handles that open a reparse point itself. The drafts directory opens with
 list access and stays open without delete sharing during the read. Windows

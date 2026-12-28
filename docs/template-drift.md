@@ -135,6 +135,11 @@ Two local modules cover template cases that the modules above leave out:
   Rule 22 on 2026-11-22. The active human approved the move from the shared
   list on 2026-11-26. `tests/test_engine_script_gate.py` and
   `tests/test_persona_script_gate.py` cover both sections.
+- `broker/pi_broker.py` reads only the log tail for an append and keeps a
+  checkpoint of the verified log. The template parses the whole log twice per
+  decision. `docs/gate-internals.md` describes the checkpoint file.
+  `tests/test_pi_broker_log_cost.py` covers the change. The active human
+  approved it under Rule 22 on 2026-12-28.
 - `scripts/banned_models.txt` keeps two entries for one locally banned model.
 - `scripts/check_agent_prose_gate.py` names the same prose files in
   `TARGET_FILES`. `tests/test_check_agent_prose_gate.py` requires that list

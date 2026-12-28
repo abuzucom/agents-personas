@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.20.2] (2026-12-28)
+## [1.20.6] (2026-12-28)
 
 ### Added
 - Adopt the pi client files of `abuzucom/agents`. `integrations/pi/` holds
@@ -57,6 +57,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `sync-check.yml` checks dashes and ASCII in the three `.example` files.
 
 ### Fixed
+- `broker/pi_broker.py` no longer parses the whole audit log twice per
+  decision. An append reads only the last record. A checkpoint holds the
+  content hash of the verified log. Each decision hashes that part and parses
+  only later records. A hash difference runs the full scan. The `status`
+  command always runs the full scan. Add `tests/test_pi_broker_log_cost.py`.
 - Give two classes of `tests/test_gate_transaction_route.py` the 300 second
   resource limit in `scripts/check_hook_coverage.py`. Both copy a gate root
   and run the real installer. `CandidateRefusalTest` reached the 90 second

@@ -25,6 +25,13 @@ each append and each chain check. Parallel decisions keep one chain. A
 request that fails to read, decode, parse, or validate still gets a deny
 record under the digest of its raw bytes. A request must be strict UTF-8.
 
+A checkpoint file keeps the content hash of the verified part of the log.
+Each decision hashes that part and parses only the later records. A hash
+difference or an unusable checkpoint runs the full scan, and that scan
+decides. `status` always runs the full scan. The agent's user can forge the
+checkpoint hash. `decide` then misses an edit to the covered part, and
+`status` still reports it.
+
 Both mechanisms detect only edits that leave the recorded digests unchanged.
 The agent's user can run `pin`, rewrite the snapshot and `pin.json`, rewrite
 the log, and recompute every digest. Removal of the newest records leaves a
@@ -67,6 +74,16 @@ MAX_REASON_CHARACTERS = 512
 MAX_CONTEXT_CHARACTERS = 8192
 MAX_AUDIT_LINE_BYTES = 65536
 MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024
+# The tail read allows this much blank space after the last record.
+TAIL_MARGIN_BYTES = 4096
+LOG_CHUNK_BYTES = 1024 * 1024
+CHECKPOINT_VERSION = 1
+# Each check parses at most this many records past the checkpoint before it
+# writes a new one.
+CHECKPOINT_INTERVAL = 256
+MAX_CHECKPOINT_BYTES = 4096
+CHECKPOINT_STAGING_PREFIX = "decisions.checkpoint.json."
+SHA256_LENGTH = 64
 LOCK_WAIT_SECONDS = 10
 LOCK_POLL_SECONDS = 0.05
 # POSIX flock reports a held lock as EAGAIN or EWOULDBLOCK. Windows
@@ -173,6 +190,11 @@ def pin_path(directory: Path) -> Path:
 def log_path(directory: Path) -> Path:
     """Return the path of the audit log."""
     return directory / "decisions.jsonl"
+
+
+def checkpoint_path(directory: Path) -> Path:
+    """Return the path of the audit log checkpoint."""
+    return directory / "decisions.checkpoint.json"
 
 
 def snapshot_path(directory: Path, commit: str) -> Path:
@@ -687,15 +709,38 @@ def decide(request: dict, snapshot: Path) -> tuple:
     return decision, reason, "", ""
 
 
+def parse_audit_line(line: bytes) -> object:
+    """Return the JSON value of one strict UTF-8 audit line."""
+    return json.loads(line.decode("utf-8"))
+
+
+def last_record_digest(path: Path) -> str:
+    """Return the digest of the last audit record, reading only the log tail.
+
+    The append writes no line above MAX_AUDIT_LINE_BYTES, so the window
+    always holds one whole record. A tail without one raises ValueError, and
+    the request then denies.
+    """
+    with open(path, "rb") as handle:
+        size = handle.seek(0, os.SEEK_END)
+        start = max(0, size - MAX_AUDIT_LINE_BYTES - TAIL_MARGIN_BYTES)
+        handle.seek(start)
+        tail = handle.read().rstrip()
+    if not tail and start == 0:
+        return ""
+    _, newline, line = tail.rpartition(b"\n")
+    if start > 0 and not newline:
+        raise ValueError("the audit log ends without a readable record")
+    record = parse_audit_line(line)
+    if not isinstance(record, dict):
+        raise ValueError("the audit log ends with a record that is not an object")
+    return record.get("digest", "")
+
+
 def append_record(path: Path, record: dict) -> str:
     """Append one record to a file and return the digest of the line."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    previous = ""
-    if path.is_file():
-        with open(path, "r", encoding="utf-8") as handle:
-            for line in handle:
-                if line.strip():
-                    previous = json.loads(line).get("digest", "")
+    previous = last_record_digest(path) if path.is_file() else ""
     body = dict(record)
     body["previous"] = previous
     body["digest"] = line_digest(body, previous)
@@ -735,40 +780,135 @@ def sync_directory(directory: Path) -> None:
         os.close(descriptor)
 
 
-def verify_audit_chain(directory: Path) -> str:
+def is_sha256(value: object) -> bool:
+    """Return whether a value is one lowercase SHA-256 hex digest."""
+    return isinstance(value, str) and len(value) == SHA256_LENGTH and HEX_DIGITS.issuperset(value)
+
+
+def read_checkpoint(directory: Path) -> dict:
+    """Return the audit checkpoint, or an empty mapping when it is unusable.
+
+    An unusable checkpoint only costs a full scan. It never decides a
+    request.
+    """
+    path = checkpoint_path(directory)
+    if not path.is_file():
+        return {}
+    try:
+        with open(path, "rb") as handle:
+            raw = handle.read(MAX_CHECKPOINT_BYTES + 1)
+        document = json.loads(raw.decode("utf-8")) if len(raw) <= MAX_CHECKPOINT_BYTES else None
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(document, dict) or document.get("version") != CHECKPOINT_VERSION:
+        return {}
+    offset = document.get("offset")
+    # bool is an int subclass, so the type check is exact.
+    usable = (type(offset) is int and offset > 0
+              and is_sha256(document.get("sha256")) and is_sha256(document.get("digest")))
+    return document if usable else {}
+
+
+def write_checkpoint(directory: Path, offset: int, content_digest: str, previous: str) -> None:
+    """Replace the checkpoint through a staged file.
+
+    A failed write only costs later full scans, so it warns on standard
+    error. Standard output carries the decision alone.
+    """
+    document = {"version": CHECKPOINT_VERSION, "offset": offset,
+                "sha256": content_digest, "digest": previous}
+    try:
+        descriptor, staged_name = tempfile.mkstemp(
+            dir=str(directory), prefix=CHECKPOINT_STAGING_PREFIX, suffix=PIN_STAGING_SUFFIX)
+        staged = Path(staged_name)
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(json.dumps(document, sort_keys=True) + "\n")
+            os.replace(staged, checkpoint_path(directory))
+        finally:
+            staged.unlink(missing_ok=True)
+    except OSError as error:
+        print("warning: the broker could not write the audit checkpoint: "
+              f"{bounded_reason(str(error))}. Check the state directory", file=sys.stderr)
+
+
+def skip_verified_prefix(handle, checkpoint: dict) -> tuple:
+    """Return the previous digest and the content hash where parsing starts.
+
+    The hash covers every byte before the checkpoint offset. A match leaves
+    the file at that offset. Any difference returns to the first byte, and
+    the full scan then decides.
+    """
+    hasher = hashlib.sha256()
+    remaining = checkpoint.get("offset", 0)
+    while remaining:
+        chunk = handle.read(min(remaining, LOG_CHUNK_BYTES))
+        if not chunk:
+            break
+        hasher.update(chunk)
+        remaining -= len(chunk)
+    if checkpoint and not remaining and hasher.hexdigest() == checkpoint["sha256"]:
+        return checkpoint["digest"], hasher
+    handle.seek(0)
+    return "", hashlib.sha256()
+
+
+def check_audit_line(line: bytes, previous: str) -> tuple:
+    """Return a failure reason, or an empty reason, and the digest of one record."""
+    try:
+        record = parse_audit_line(line)
+    except ValueError:
+        return "the audit log holds a record that cannot be read", ""
+    if not isinstance(record, dict):
+        return "the audit log holds a record that is not an object", ""
+    if record.get("previous") != previous:
+        return "the audit log chain is broken", ""
+    digest = record.get("digest")
+    if not isinstance(digest, str) or not digest:
+        return "the audit log holds a record without a digest", ""
+    body = {key: value for key, value in record.items() if key != "digest"}
+    if line_digest(body, previous) != digest:
+        return "the audit log holds a record that does not match its digest", ""
+    return "", digest
+
+
+def verify_audit_chain(directory: Path, full: bool = False) -> str:
     """Return a reason when the audit log chain is broken.
 
     Every line carries the digest of the line before it and its own digest.
     A changed, reordered, or interior removed record breaks the chain. A log
     that lost its first lines breaks it as well. A log that lost its newest
     lines still verifies. A writer that recomputes every digest also passes.
+
+    A checkpoint records the content hash of an already verified prefix. A
+    matching prefix needs no parsing, and only later records are parsed.
+    `full` ignores the checkpoint, parses every record, and writes nothing.
+    Call the default form under the decision lock, because it can replace
+    the checkpoint.
     """
     path = log_path(directory)
     if not path.is_file():
         return ""
-    previous = ""
+    checkpoint = {} if full else read_checkpoint(directory)
+    parsed = 0
+    line = b""
     try:
-        with open(path, "r", encoding="utf-8") as handle:
+        with open(path, "rb") as handle:
+            previous, hasher = skip_verified_prefix(handle, checkpoint)
             for line in handle:
+                hasher.update(line)
                 if not line.strip():
                     continue
-                try:
-                    record = json.loads(line)
-                except ValueError:
-                    return "the audit log holds a record that cannot be read"
-                if not isinstance(record, dict):
-                    return "the audit log holds a record that is not an object"
-                if record.get("previous") != previous:
-                    return "the audit log chain is broken"
-                digest = record.get("digest")
-                if not isinstance(digest, str) or not digest:
-                    return "the audit log holds a record without a digest"
-                body = {key: value for key, value in record.items() if key != "digest"}
-                if line_digest(body, previous) != digest:
-                    return "the audit log holds a record that does not match its digest"
-                previous = digest
+                failure, previous = check_audit_line(line, previous)
+                if failure:
+                    return failure
+                parsed += 1
+            offset = handle.tell()
     except OSError as error:
         return f"the audit log cannot be read: {bounded_reason(str(error))}"
+    # An open last line can still grow, so no checkpoint covers it.
+    if not full and parsed >= CHECKPOINT_INTERVAL and line.endswith(b"\n"):
+        write_checkpoint(directory, offset, hasher.hexdigest(), previous)
     return ""
 
 
@@ -866,7 +1006,7 @@ def status_command() -> int:
         "pinned": bool(pin),
         "commit": pin.get("commit", ""),
         "pin_failure": verify_pin(directory),
-        "chain_failure": verify_audit_chain(directory),
+        "chain_failure": verify_audit_chain(directory, full=True),
         "records": lines,
     }))
     return 0
