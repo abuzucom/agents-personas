@@ -86,11 +86,11 @@ def is_excluded(path: str, exclude: list[str]) -> bool:
     return any(fnmatch.fnmatch(path, pattern) for pattern in exclude)
 
 
-def keep_finding(item: time_checks.Finding, changed: set[str], added: dict[str, list[int]], exclude: list[str]) -> bool:
+def keep_finding(item: time_checks.Finding, changed: set[str], added: dict[str, set[int]], exclude: list[str]) -> bool:
     """Return True for findings in changed, non-excluded files on added lines."""
     if item.path not in changed or is_excluded(item.path, exclude):
         return False
-    return item.line in added.get(item.path, [])
+    return item.line in added.get(item.path, ())
 
 
 def present_paths(tree: Path, paths: list[str]) -> list[str]:
@@ -115,12 +115,13 @@ def build_prescan(
 ) -> tuple[list[dict], list[str]]:
     """Return prescan candidates with global IDs and the scanned files that exhaust the parsers."""
     tree = Path(tree)
-    added = {path: added_text_lines(tree, path, patch) for path, patch in patches.items()}
+    changed_paths = set(changed)
+    added = {path: set(added_text_lines(tree, path, patch)) for path, patch in patches.items()}
     scanned = [path for path in changed if path in patches and not is_excluded(path, exclude)]
     unparsed = remove_parser_limit_files(tree, present_paths(tree, scanned))
     present = [tree / path for path in present_paths(tree, scanned)]
     parse_failures: list[str] = []
     findings = time_checks.run_checks(FILE_CHECKS, present, tree, changed=changed, parse_failures=parse_failures)
     unparsed += [path for path in parse_failures if path not in unparsed]
-    kept = [item for item in findings if keep_finding(item, set(changed), added, exclude)]
+    kept = [item for item in findings if keep_finding(item, changed_paths, added, exclude)]
     return time_checks.prescan_entries(kept, time_checks.load_methods()), unparsed

@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.20.2] (2026-12-28)
+## [1.20.3] (2026-12-28)
 
 ### Added
 - Adopt the pi client files of `abuzucom/agents`. `integrations/pi/` holds
@@ -101,6 +101,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `check_regime_refs.py`.
 - Add `tests/test_engine_patch_pairing.py`, `tests/test_engine_logic_guards.py`,
   and `tests/test_persona_logic_guards.py`.
+- The freeman prescan parses each indexed test once for all changed sources.
+  The JavaScript test block scan finds every block end in one pass. A file of
+  unclosed blocks no longer costs quadratic time.
+- The euler regex scan skips regex literals on JavaScript lines above 2,000
+  characters. Such a line cost quadratic time and memory. An index of line
+  starts replaces a newline count per match.
+- The euler and generay prescans filter findings against sets that each run
+  builds once.
+- Add `tests/test_prescan_scaling.py`. It counts parses, line reads, and set
+  builds.
 
 ## [1.19.1] (2026-12-26)
 

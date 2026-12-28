@@ -7,7 +7,11 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .common import JS_SUFFIXES, PYTHON_SUFFIXES, Finding, line_of_offset, parse_python
+from .common import JS_SUFFIXES, PYTHON_SUFFIXES, Finding, LineIndex, parse_python
+
+# Very long lines are minified or generated. Each literal start on a line can
+# scan to the line end, so skipping them bounds the scan cost.
+MAX_LINE_CHARS = 2000
 
 RE_FUNCTIONS = frozenset({"compile", "match", "search", "fullmatch", "findall", "finditer", "sub", "subn", "split"})
 GROUP_PREFIX = re.compile(r"\?(?:P?<[A-Za-z_]\w*>|<=|<!|[:=!>])")
@@ -152,14 +156,18 @@ def scan_js_literal(text: str, start: int) -> str | None:
 
 def js_patterns(text: str) -> list[tuple[int, str]]:
     """Return (line, pattern) pairs for JS regex literals and RegExp strings."""
+    index = LineIndex(text)
     patterns = []
     for match in JS_LITERAL_START.finditer(text):
+        line = index.line_of(match.end())
+        if index.line_length(line) > MAX_LINE_CHARS:
+            continue
         body = scan_js_literal(text, match.end())
         if body:
-            patterns.append((line_of_offset(text, match.end()), body))
+            patterns.append((line, body))
     for match in JS_REGEXP_CALL.finditer(text):
         body = match.group("body").replace("\\\\", "\\")
-        patterns.append((line_of_offset(text, match.start("body")), body))
+        patterns.append((index.line_of(match.start("body")), body))
     return patterns
 
 
