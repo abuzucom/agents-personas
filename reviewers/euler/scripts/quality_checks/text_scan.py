@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .common import CONFIG_SUFFIXES, JS_SUFFIXES, SOURCE_SUFFIXES, Finding, is_test_path, line_of_offset
+from .common import CONFIG_SUFFIXES, JS_SUFFIXES, SOURCE_SUFFIXES, Finding, LineIndex, is_test_path
 
 # The marker words are assembled from fragments. A literal copy here would
 # make this module report itself.
@@ -22,7 +22,14 @@ SUPPRESSION_MARKERS = (
     "// no" + "lint",
 )
 WEAKENED_CI_PATTERN = re.compile(r"^\s*continue-on-error:\s*true\b")
-JS_EMPTY_CATCH = re.compile(r"\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}")
+# The length bound keeps repeated unclosed "catch(" text from rescanning the
+# file. The possessive repeats never retry a shorter run.
+MAX_BINDING_CHARS = 500
+JS_NESTED_CALL = rf"\([^()]{{0,{MAX_BINDING_CHARS}}}+\)"
+# The first form reads one level of nested calls. The second form ends at the
+# first closing parenthesis, which covers an unbalanced one inside a string.
+JS_CATCH_BINDING = rf"\((?:[^()]|{JS_NESTED_CALL}){{0,{MAX_BINDING_CHARS}}}+\)|\([^)]{{0,{MAX_BINDING_CHARS}}}+\)"
+JS_EMPTY_CATCH = re.compile(rf"\bcatch\s*+(?:(?:{JS_CATCH_BINDING})\s*+)?\{{\s*+\}}")
 JS_DEBUGGER = re.compile(r"^\s*debugger\s*;?\s*$")
 JS_CONSOLE_LOG = re.compile(r"\bconsole\.log\s*\(")
 URL_PATTERN = re.compile(r"https?://([A-Za-z0-9.-]+)")
@@ -66,8 +73,9 @@ def check_js_empty_catch(path: Path, relative: str, text: str) -> list[Finding]:
     """M1: empty catch blocks in JavaScript and TypeScript."""
     if path.suffix not in JS_SUFFIXES:
         return []
+    index = LineIndex(text)
     return [
-        Finding(relative, line_of_offset(text, match.start()), "M1", "empty catch block", True)
+        Finding(relative, index.line_of(match.start()), "M1", "empty catch block", True)
         for match in JS_EMPTY_CATCH.finditer(text)
     ]
 

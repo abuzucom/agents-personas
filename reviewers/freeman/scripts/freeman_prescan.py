@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import ast
 import fnmatch
+import functools
+import heapq
 import os
 import re
 import sys
@@ -278,38 +280,50 @@ def scan_javascript_tests(lines: list[str], added: set[int]) -> list[tuple[int, 
     return found + _scan_empty_js_blocks(lines, added)
 
 
-def _js_block_end(lines: list[str], start: int) -> int:
-    """Return the 1-based last line of the brace block that opens on the start line.
+def _js_block_ends(lines: list[str]) -> dict[int, int]:
+    """Return the 1-based last line of each JS test block that closes, keyed by its first line.
 
-    The count also includes braces inside strings. The output stays a
-    candidate for the model. An unclosed block ends at the last line of the
-    file.
+    One pass finds every end, so nested or unclosed blocks add no rescans.
+    A block closes on the first line where a brace has opened since the block
+    start and the depth is back at its starting value. The count also
+    includes braces inside strings. The output stays a candidate for the
+    model.
     """
+    ends: dict[int, int] = {}
+    waiting: list[tuple[int, int]] = []
+    # The heap holds (negated starting depth, start), so the deepest block is first.
+    opened: list[tuple[int, int]] = []
     depth = 0
-    opened = False
-    for number in range(start, len(lines) + 1):
-        for character in lines[number - 1]:
-            if character == "{":
-                depth += 1
-                opened = True
-            elif character == "}":
-                depth -= 1
-        if opened and depth <= 0:
-            return number
-    return len(lines)
+    for number, line in enumerate(lines, 1):
+        if JS_TEST_BLOCK.match(line):
+            waiting.append((-depth, number))
+        opening = line.count("{")
+        depth += opening - line.count("}")
+        if opening:
+            for block in waiting:
+                heapq.heappush(opened, block)
+            waiting.clear()
+        while opened and -opened[0][0] >= depth:
+            _, start = heapq.heappop(opened)
+            ends[start] = number
+    # An unclosed block ends at the last line of the file.
+    ends.update((start, len(lines)) for _, start in waiting + opened)
+    return ends
 
 
 def _scan_empty_js_blocks(lines: list[str], added: set[int]) -> list[tuple[int, str, str]]:
     """Return T1.2 candidates for added JS and TS test blocks with no assertion call."""
+    # Entry n counts the matching lines among the first n lines.
+    added_counts = [0]
+    assertion_counts = [0]
+    for number, line in enumerate(lines, 1):
+        added_counts.append(added_counts[-1] + (number in added))
+        assertion_counts.append(assertion_counts[-1] + any(token in line for token in JS_ASSERTION_TOKENS))
     found = []
-    for start, line in enumerate(lines, 1):
-        if not JS_TEST_BLOCK.match(line):
-            continue
-        end = _js_block_end(lines, start)
-        if not any(number in added for number in range(start, end + 1)):
-            continue
-        body = "\n".join(lines[start - 1 : end])
-        if not any(token in body for token in JS_ASSERTION_TOKENS):
+    for start, end in sorted(_js_block_ends(lines).items()):
+        has_added_line = added_counts[end] > added_counts[start - 1]
+        has_assertion = assertion_counts[end] > assertion_counts[start - 1]
+        if has_added_line and not has_assertion:
             found.append((start, "T1.2", "The test block calls no expect() or assert, so it cannot fail."))
     return found
 
@@ -415,21 +429,24 @@ def collect_test_files(head_dir: Path, layout: list[tuple[str, str]]) -> list[st
     return _walk_test_files(head_dir, layout, MAX_INDEXED_TESTS)[0]
 
 
-def _imported_python_names(text: str) -> set[str]:
+@functools.lru_cache(maxsize=MAX_INDEXED_TESTS)
+def _imported_python_names(text: str) -> frozenset[str]:
     """Return the dotted names that the import statements of one test file bind.
 
     `from billing import fees` yields `billing.fees`. A file that does not
-    parse yields the dotted operands of its import lines.
+    parse yields the dotted operands of its import lines. Every changed
+    source reads the same tests, so the cache holds one entry per indexed
+    test.
     """
     try:
         tree = ast.parse(text)
     except SyntaxError:
-        return {
+        return frozenset(
             token.strip(",")
             for line in text.splitlines()
             if line.lstrip().startswith(("import ", "from "))
             for token in line.split()[1:]
-        }
+        )
     names: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -437,7 +454,7 @@ def _imported_python_names(text: str) -> set[str]:
         elif isinstance(node, ast.ImportFrom) and node.module:
             names.add(node.module)
             names.update(f"{node.module}.{alias.name}" for alias in node.names)
-    return names
+    return frozenset(names)
 
 
 def _imports_python_module(text: str, modules: tuple[str, ...]) -> bool:
