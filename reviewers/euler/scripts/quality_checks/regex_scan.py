@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import ast
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .common import JS_SUFFIXES, PYTHON_SUFFIXES, Finding, LineIndex, parse_python
 
-# Very long lines are minified or generated. Each literal start on a line can
-# scan to the line end, so skipping them bounds the scan cost.
-MAX_LINE_CHARS = 2000
+# Each literal start can scan to the line end. The bound keeps many starts on
+# one long line from costing quadratic time. A literal past the bound still
+# yields a candidate, so padding cannot hide a pattern.
+MAX_LITERAL_CHARS = 2000
 
 RE_FUNCTIONS = frozenset({"compile", "match", "search", "fullmatch", "findall", "finditer", "sub", "subn", "split"})
 GROUP_PREFIX = re.compile(r"\?(?:P?<[A-Za-z_]\w*>|<=|<!|[:=!>])")
@@ -135,36 +137,49 @@ def python_patterns(path: Path, text: str) -> list[tuple[int, str]]:
     return patterns
 
 
-def scan_js_literal(text: str, start: int) -> str | None:
-    """Return the body of a JS regex literal opening at start, or None."""
+def scan_js_literal(text: str, start: int) -> tuple[str, bool]:
+    """Return the body of a JS regex literal opening at start, and whether it passes the length bound.
+
+    An unterminated literal and a literal past the bound return an empty body.
+    """
     position = start
     in_class = False
+    # The closing slash of a literal at the bound sits one character past it.
+    limit = start + MAX_LITERAL_CHARS
     while position < len(text) and text[position] != "\n":
+        if position > limit:
+            return "", True
         char = text[position]
         if char == "\\":
             position += ESCAPE_LENGTH
             continue
         if char == "/" and not in_class:
-            return text[start:position] or None
+            return text[start:position], False
         if char == "[":
             in_class = True
         elif char == "]":
             in_class = False
         position += 1
-    return None
+    return "", False
 
 
-def js_patterns(text: str) -> list[tuple[int, str]]:
-    """Return (line, pattern) pairs for JS regex literals and RegExp strings."""
+def js_patterns(text: str) -> list[tuple[int, str | None]]:
+    """Return (line, pattern) pairs for JS regex literals and RegExp strings.
+
+    A None pattern marks a line that holds a literal past the length bound.
+    Each such line appears once.
+    """
     index = LineIndex(text)
-    patterns = []
+    patterns: list[tuple[int, str | None]] = []
+    overlong: set[int] = set()
     for match in JS_LITERAL_START.finditer(text):
         line = index.line_of(match.end())
-        if index.line_length(line) > MAX_LINE_CHARS:
-            continue
-        body = scan_js_literal(text, match.end())
+        body, is_overlong = scan_js_literal(text, match.end())
         if body:
             patterns.append((line, body))
+        elif is_overlong and line not in overlong:
+            overlong.add(line)
+            patterns.append((line, None))
     for match in JS_REGEXP_CALL.finditer(text):
         body = match.group("body").replace("\\\\", "\\")
         patterns.append((index.line_of(match.start("body")), body))
@@ -173,6 +188,7 @@ def js_patterns(text: str) -> list[tuple[int, str]]:
 
 def check_regex(path: Path, relative: str, text: str) -> list[Finding]:
     """Q3: flag nested quantifiers and overlapping quantified alternations."""
+    patterns: Sequence[tuple[int, str | None]]
     if path.suffix in PYTHON_SUFFIXES:
         patterns = python_patterns(path, text)
     elif path.suffix in JS_SUFFIXES:
@@ -181,6 +197,10 @@ def check_regex(path: Path, relative: str, text: str) -> list[Finding]:
         return []
     findings = []
     for line, pattern in patterns:
+        if pattern is None:
+            message = f"unscanned regex literal above {MAX_LITERAL_CHARS} characters"
+            findings.append(Finding(relative, line, "Q3", message, False))
+            continue
         reason = analyze_pattern(pattern)
         if reason:
             findings.append(Finding(relative, line, "Q3", f"regex {reason}: {pattern}", False))

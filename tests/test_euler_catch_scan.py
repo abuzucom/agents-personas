@@ -36,6 +36,11 @@ class EmptyCatchScanTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(_catch_lines(text), [1])
 
+    def test_nested_parenthesis_not_reported(self):
+        # The bounded scan gives up a binding that holds another parenthesis.
+        self.assertEqual(_catch_lines("try { a(); } catch ({ code = f( }) {}"), [])
+        self.assertEqual(_catch_lines("try { a(); } catch (e(x)) {}"), [])
+
     def test_handled_catch_skipped(self):
         self.assertEqual(_catch_lines("try { a(); } catch (e) { log(e); }\npromise.catch(() => {});\n"), [])
 

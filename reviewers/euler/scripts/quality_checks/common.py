@@ -143,14 +143,7 @@ class LineIndex:
 
     def __init__(self, text: str) -> None:
         self._newlines = [index for index, character in enumerate(text) if character == "\n"]
-        self._length = len(text)
 
     def line_of(self, offset: int) -> int:
         """Return the 1-based line number of a character offset."""
         return bisect.bisect_left(self._newlines, offset) + 1
-
-    def line_length(self, line: int) -> int:
-        """Return the character count of a 1-based line without its newline."""
-        start = self._newlines[line - 2] + 1 if line > 1 else 0
-        end = self._newlines[line - 1] if line <= len(self._newlines) else self._length
-        return end - start

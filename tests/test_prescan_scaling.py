@@ -72,6 +72,7 @@ class FreemanIndexTest(unittest.TestCase):
             tests_dir = Path(directory) / "tests"
             tests_dir.mkdir()
             (tests_dir / "test_m.py").write_text(body, encoding="utf-8")
+            freeman._imported_python_names.cache_clear()
             with mock.patch.object(ast, "parse", wraps=ast.parse) as parse:
                 items = freeman.index_sources(Path(directory), sources, [])
         parsed = [call for call in parse.call_args_list if call.args[0] == body]
@@ -115,12 +116,40 @@ class FreemanBlockTest(unittest.TestCase):
 
 
 class EulerRegexTest(unittest.TestCase):
-    """The JS regex scan skips generated lines and keeps the line numbers."""
+    """The JS regex scan bounds each literal and keeps the line numbers."""
 
-    def test_long_line_skipped(self):
+    def test_long_line_scanned(self):
         regex_scan = euler.quality_checks.regex_scan
-        text = "=/[" * LONG_LINE_REPEATS + "]/;\nconst a = /(a+)+/;\n"
-        self.assertEqual(regex_scan.js_patterns(text), [(2, "(a+)+")])
+        padding = "/*" + "x" * regex_scan.MAX_LITERAL_CHARS + "*/"
+        self.assertEqual(regex_scan.js_patterns(f"{padding} const a = /(a+)+/;\n"), [(1, "(a+)+")])
+
+    def test_literal_at_limit_scanned(self):
+        regex_scan = euler.quality_checks.regex_scan
+        body = "a" * regex_scan.MAX_LITERAL_CHARS
+        self.assertEqual(regex_scan.js_patterns(f"x = /{body}/;\n"), [(1, body)])
+
+    def test_literal_past_limit_reported(self):
+        regex_scan = euler.quality_checks.regex_scan
+        text = "x = /" + "a" * (regex_scan.MAX_LITERAL_CHARS + 1) + "/;\n"
+        self.assertEqual(regex_scan.js_patterns(text), [(1, None)])
+        findings = regex_scan.check_regex(Path("a.js"), "a.js", text)
+        self.assertEqual([(item.line, item.class_id) for item in findings], [(1, "Q3")])
+        self.assertIn("unscanned", findings[0].message)
+
+    def test_overlong_line_reported_once(self):
+        regex_scan = euler.quality_checks.regex_scan
+        text = "=/[" * LONG_LINE_REPEATS + "\n"
+        self.assertEqual(regex_scan.js_patterns(text), [(1, None)])
+
+    def test_unterminated_literal_ignored(self):
+        regex_scan = euler.quality_checks.regex_scan
+        for text in ("x = /abc", "x = /abc\n", "x = /[/\n"):
+            with self.subTest(text=text):
+                self.assertEqual(regex_scan.js_patterns(text), [])
+
+    def test_line_index_without_newline(self):
+        index = euler.quality_checks.common.LineIndex("a\nbc")
+        self.assertEqual([index.line_of(offset) for offset in range(5)], [1, 1, 2, 2, 2])
 
     def test_pattern_lines_kept(self):
         regex_scan = euler.quality_checks.regex_scan
