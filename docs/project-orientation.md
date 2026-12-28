@@ -1,6 +1,6 @@
 # Project orientation
 Repository: `abuzucom/agents-personas`. It holds PR reviewer personas.
-Policy source: `abuzucom/agents` at `322dc78` (v2.81.1).
+Policy source: `abuzucom/agents` at `122dbc7` (v2.92.0).
 
 ## Commands
 - `python scripts/run_tests.py`

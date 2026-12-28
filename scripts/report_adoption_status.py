@@ -26,13 +26,15 @@ API_URL = "https://api.github.com"
 TOKEN_VARIABLE = "ADOPTION_REPORT_TOKEN"
 EXPIRY_HEADER = "github-authentication-token-expiration"
 # GitHub sends the expiry as a UTC-labeled instant. The numeric offset form
-# covers a header that carries an offset in place of the label. Each pair
+# covers a header that carries an offset in place of the label. The last form
+# covers an ISO 8601 value with a T separator. Each pair
 # holds a format and the zone its literal label names. The zone applies only
 # when the parsed value has no offset. A format without an offset or a label
 # zone parses to None. parse_expiry returns no naive value.
 EXPIRY_FORMATS = (
     ("%Y-%m-%d %H:%M:%S UTC", datetime.timezone.utc),
     ("%Y-%m-%d %H:%M:%S %z", None),
+    ("%Y-%m-%dT%H:%M:%S%z", None),
 )
 # Bounds the unparsed header text copied into a warning.
 EXPIRY_DISPLAY_LENGTH = 40

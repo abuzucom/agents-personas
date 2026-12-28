@@ -141,7 +141,7 @@ profiles, and clones from the current operation.
 Follow the authorization procedure in `docs/agent-policy/enforcement.md`.
 Restate the exact command and every target. Wait for confirmation. Record the
 authorization, command, and execution time. Zone deletes use
-`scripts/delete_zone_path.py`. It asks.
+`scripts/delete_zone_path.py`. It requests consent.
 
 **Refuse without a prompt.** The hooks refuse the targets and command families
 listed in `docs/agent-policy/enforcement.md`.
@@ -311,8 +311,8 @@ credentials, or GitHub authentication state. Never run `gh auth setup-git`
 or use a browser for login, refresh, or token recovery. Only an active human
 handles authentication recovery.
 
-Allow read-only GitHub MCP tools to fetch issues, PRs, and comments when the
-wrapper reports no authenticated account. Deny high-risk deletions, API
+Allow read-only GitHub MCP tools on a verified read server to fetch issues,
+PRs, and comments, whatever the `gh` login state. Deny high-risk deletions, API
 mutations, public visibility changes, token output, authentication changes,
 and shared GitHub CLI denylist commands, including documented GitHub CLI
 aliases. Unconditionally deny `gh release`, `gh repo clone`, `gh repo fork`,
@@ -903,9 +903,6 @@ Treat these outcomes as transaction failures:
   conceal an omission.
 - A candidate replaces the last verified working set before full verification.
 
-Run `python scripts/complete_gate_adoption.py --candidate
-.gate-staging/<candidate>` from the adoption root.
-
 Protected gate changes require the `gate-change-approved` label from a
 person after the latest push. Case variants of protected paths also count.
 Adopters list extra protected paths in `hooks/protected-paths.local.txt` on
@@ -1105,8 +1102,10 @@ The protected inventory covers:
 - Denylist configuration:
   `scripts/banned_models.txt`.
 - Pi gate chain:
-  `hooks/pi_client_gate.py`, the `broker/` directory, and the `pi/`
+  `hooks/pi_client_gate.py`, the root `broker/` directory, and the `pi/`
   directory below `integrations/`.
+- Pi project resources:
+  the `.pi/` directory.
 - Gate transaction:
   `scripts/check_gate_adoption.py`, `scripts/complete_gate_adoption.py`, and
   `scripts/verify_gate_modules.py`.
@@ -1124,8 +1123,9 @@ adopt one gate without the other.
 ## Single route for gate files
 `hooks/enforce_staged_gate_edits.py` denies file tool writes to the gate
 inventory. `hooks/_gate_core.py` denies shell and Git writes to it. Each
-denial names the only route. Run `scripts/complete_gate_adoption.py` with
-`--prepare .gate-staging/<name>`. Change files there only. Run it again with
+denial names the only route. Run `scripts/complete_gate_adoption.py` from the
+adoption root with `--prepare .gate-staging/<name>`. Change files there only.
+Run it again with
 `--candidate .gate-staging/<name>`. The transaction snapshots the candidate
 without links, installs only live inventory paths, verifies with live
 checkers, and rolls back on failure. Codex, Gemini, and unattended sessions
@@ -1207,11 +1207,11 @@ and defaults to 1. A full page prints the next page number.
 Both forms target only `origin`. The command gate allows reads on any branch
 state, including detached HEAD. Posting requires active human consent. The
 gate denies posting on detached HEAD. The wrapper accepts only a regular
-ASCII draft file directly in the git-ignored `.comment-drafts/` directory.
+UTF-8 draft file directly in the git-ignored `.comment-drafts/` directory.
 Use real newlines for line breaks.
 
-Posting requires `os.open` support for both `dir_fd` and `O_NOFOLLOW`. Windows
-lacks both. Posting exits 2 on Windows. Reads still work.
+POSIX reads drafts with `dir_fd` and `O_NOFOLLOW`. Windows uses no-follow
+handles. Other platforms exit 2. Reads still work.
 
 Comments have no Git equivalent or fallback. After a failed comment operation,
 report the blocker to the active human and stop.
@@ -1225,14 +1225,14 @@ human request.
 ## REST write forms
 Sessions without GraphQL run these wrapper forms over REST. Each asks:
 - `run issue edit <n> --body-file <draft> [--title <text>]`
-- `run issue create --title <text> --body-file <draft>`
+- `run issue create --title <text> --body-file <draft> [--repo <core repository>]`
 - `run issue close <n> [--reason completed|not_planned]`
 - `run issue reopen <n>`
 - `run pr create --draft --title <text> --body-file <draft> [--base <b>]`
 - `run pr edit <n> --body-file <draft> [--title <text>]`
 `<draft>` names `.comment-drafts/<file>`. Other options reach `gh`
-unchanged only with stdin or an absolute `<draft>` on a system with
-`O_NOFOLLOW`. Other bodies and refused drafts exit 2. The PR base defaults
+unchanged only with stdin or an absolute `<draft>` on a system with a
+no-follow draft read. Other bodies and refused drafts exit 2. The PR base defaults
 to the primary branch.
 
 ## Git fallback
@@ -1355,7 +1355,7 @@ locks and CLI configuration, plus Kubernetes, Helm, and Kustomize manifests
 and project directories.
 # Project orientation
 Repository: `abuzucom/agents-personas`. It holds PR reviewer personas.
-Policy source: `abuzucom/agents` at `322dc78` (v2.81.1).
+Policy source: `abuzucom/agents` at `122dbc7` (v2.92.0).
 
 ## Commands
 - `python scripts/run_tests.py`
