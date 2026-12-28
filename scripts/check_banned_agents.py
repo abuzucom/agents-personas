@@ -19,9 +19,11 @@ import subprocess
 import sys
 
 try:
-    from scripts._commit_trailers import parse_coauthor, read_commit_fields, terminal_trailers
+    from scripts._commit_trailers import (
+        check_commit_sizes, parse_coauthor, read_commit_fields, terminal_trailers)
 except ModuleNotFoundError:
-    from _commit_trailers import parse_coauthor, read_commit_fields, terminal_trailers
+    from _commit_trailers import (
+        check_commit_sizes, parse_coauthor, read_commit_fields, terminal_trailers)
 
 try:
     from scripts.trusted_git import run_git
@@ -247,24 +249,6 @@ def find_violations(
     return violations
 
 
-def _commit_sizes(repository, shas: list[str]) -> list[int]:
-    """Return the bounded commit-object size of each commit from one Git call."""
-    result = run_git(
-        repository, ["cat-file", "--batch-check=%(objecttype) %(objectsize)"], check=True,
-        input_text="".join(f"{sha}\n" for sha in shas),
-        runner=subprocess.run, timeout=GIT_RANGE_TIMEOUT_SECONDS)
-    lines = result.stdout.splitlines()
-    if len(lines) != len(shas):
-        raise ValueError("git returned malformed commit sizes")
-    sizes = []
-    for sha, line in zip(shas, lines):
-        kind, _, raw_size = line.partition(" ")
-        if kind != "commit" or not raw_size.isdigit() or int(raw_size) > MAX_COMMIT_BYTES:
-            raise ValueError(f"commit {sha} exceeds the metadata size limit")
-        sizes.append(int(raw_size))
-    return sizes
-
-
 def load_commits(base: str, head: str, repo=None) -> list[dict]:
     """Collect commit metadata for the base..head range via git log."""
     if run_git is None:
@@ -295,9 +279,9 @@ def load_commits(base: str, head: str, repo=None) -> list[dict]:
         raise ValueError("git rev-list returned malformed object IDs")
     if len(shas) != int(raw_count):
         raise ValueError("git rev-list count changed during inspection")
-    # The size check runs first, so an oversized message never reaches memory.
-    if sum(_commit_sizes(repository, shas)) > MAX_TOTAL_COMMIT_BYTES:
-        raise ValueError("commit range exceeds the metadata byte limit")
+    check_commit_sizes(
+        run_git, repository, shas, MAX_COMMIT_BYTES, MAX_TOTAL_COMMIT_BYTES,
+        runner=subprocess.run, timeout=GIT_RANGE_TIMEOUT_SECONDS)
     records = read_commit_fields(
         run_git, repository, shas, ("%an", "%ae", "%cn", "%ce", "%B"),
         runner=subprocess.run, timeout=GIT_RANGE_TIMEOUT_SECONDS)

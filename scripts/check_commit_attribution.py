@@ -13,14 +13,14 @@ from pathlib import Path
 
 try:
     from scripts._commit_trailers import (
-        COAUTHOR_PATTERN, TRAILER_PATTERN, read_commit_fields, terminal_paragraph,
-        terminal_trailers)
+        COAUTHOR_PATTERN, TRAILER_PATTERN, check_commit_sizes, read_commit_fields,
+        terminal_paragraph, terminal_trailers)
     from scripts.trusted_git import run_git
     from scripts.trusted_gh import run_gh
 except ModuleNotFoundError:
     from _commit_trailers import (
-        COAUTHOR_PATTERN, TRAILER_PATTERN, read_commit_fields, terminal_paragraph,
-        terminal_trailers)
+        COAUTHOR_PATTERN, TRAILER_PATTERN, check_commit_sizes, read_commit_fields,
+        terminal_paragraph, terminal_trailers)
     from trusted_git import run_git
     from trusted_gh import run_gh
 
@@ -39,6 +39,9 @@ NON_PRINTABLE_PATTERN = re.compile(r"[^\x20-\x7e]")
 MAX_REPORTED_MODEL = 80
 MAX_COMMITS = 200
 MAX_MESSAGE_BYTES = 256 * 1024
+# A commit object holds headers and a signature beside its message.
+MAX_COMMIT_BYTES = 2 * MAX_MESSAGE_BYTES
+MAX_TOTAL_COMMIT_BYTES = 4 * 1024 * 1024
 SHORT_SHA_LENGTH = 12
 # GitHub commits web merges and squashes as this account and signs every
 # one. The id is GitHub's fixed web-flow account id.
@@ -170,6 +173,9 @@ def _git_log(repository: str, base: str, head: str) -> list[dict]:
     shas = result.stdout.splitlines()
     if len(shas) > MAX_COMMITS or any(not OBJECT_ID_PATTERN.fullmatch(sha) for sha in shas):
         raise ValueError("commit range exceeds the supported limit")
+    check_commit_sizes(
+        run_git, repository, shas, MAX_COMMIT_BYTES, MAX_TOTAL_COMMIT_BYTES,
+        runner=subprocess.run, timeout=GIT_RANGE_TIMEOUT_SECONDS)
     records = read_commit_fields(
         run_git, repository, shas, ("%B",),
         runner=subprocess.run, timeout=GIT_RANGE_TIMEOUT_SECONDS)

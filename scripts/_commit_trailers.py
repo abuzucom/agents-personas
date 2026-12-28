@@ -13,6 +13,28 @@ TRAILER_PATTERN = re.compile(
 COAUTHOR_PATTERN = re.compile(r"\A(?P<name>[^<>]+?)\s*(?:<(?P<email>[^<>]+)>)?\Z")
 
 
+def check_commit_sizes(run, repository, shas: list[str], max_commit: int,
+                       max_total: int, **options) -> None:
+    """Raise ValueError when a commit object or the whole range is too large.
+
+    `run` is trusted_git.run_git. Git reports only sizes here. Callers run
+    this check first, so an oversized message never reaches memory.
+    """
+    lines = run(
+        repository, ["cat-file", "--batch-check=%(objecttype) %(objectsize)"], check=True,
+        input_text="".join(f"{sha}\n" for sha in shas), **options).stdout.splitlines()
+    if len(lines) != len(shas):
+        raise ValueError("git returned malformed commit sizes")
+    total = 0
+    for sha, line in zip(shas, lines):
+        kind, _, raw_size = line.partition(" ")
+        if kind != "commit" or not raw_size.isdigit() or int(raw_size) > max_commit:
+            raise ValueError(f"commit {sha} exceeds the metadata size limit")
+        total += int(raw_size)
+    if total > max_total:
+        raise ValueError("commit range exceeds the metadata byte limit")
+
+
 def read_commit_fields(run, repository, shas: list[str], placeholders: tuple,
                        **options) -> list[list[str]]:
     """Return the `git log` placeholder values of each commit from one Git call.
