@@ -129,7 +129,8 @@ class BlobBatchTest(RepositoryCase):
             with self.assertRaisesRegex(RuntimeError, "no blob"):
                 reader.read("0" * 40)
             blob = _run_git(self.repo, "rev-parse", "HEAD:docs/file0.txt")
-            self.assertEqual(reader.read(blob), b"text 0\n")
+            # Windows writes the fixture with CRLF, and Git stores those bytes.
+            self.assertEqual(reader.read(blob), (self.repo / "docs/file0.txt").read_bytes())
 
 
 class CommitBatchTest(RepositoryCase):
