@@ -43,7 +43,7 @@ def check_incomplete_markers(path: Path, relative: str, text: str) -> list[Findi
         return []
     return [
         Finding(relative, number, "M12", "deferred-work marker", True)
-        for number, line in enumerate(text.splitlines(), 1)
+        for number, line in enumerate(text.split("\n"), 1)
         if MARKER_PATTERN.search(line)
     ]
 
@@ -54,7 +54,7 @@ def check_suppressions(path: Path, relative: str, text: str) -> list[Finding]:
         return []
     in_workflow = ".github/workflows/" in relative
     findings = []
-    for number, line in enumerate(text.splitlines(), 1):
+    for number, line in enumerate(text.split("\n"), 1):
         if any(marker in line for marker in SUPPRESSION_MARKERS):
             findings.append(Finding(relative, number, "M13", "check suppression", True))
         elif in_workflow and WEAKENED_CI_PATTERN.match(line):
@@ -77,7 +77,7 @@ def check_js_debug(path: Path, relative: str, text: str) -> list[Finding]:
     if path.suffix not in JS_SUFFIXES:
         return []
     findings = []
-    for number, line in enumerate(text.splitlines(), 1):
+    for number, line in enumerate(text.split("\n"), 1):
         if JS_DEBUGGER.match(line):
             findings.append(Finding(relative, number, "M17", "debugger statement", False))
         elif JS_CONSOLE_LOG.search(line):
@@ -98,7 +98,7 @@ def check_hardcoded_env(path: Path, relative: str, text: str) -> list[Finding]:
     if path.suffix not in SOURCE_SUFFIXES or is_test_path(relative):
         return []
     findings = []
-    for number, line in enumerate(text.splitlines(), 1):
+    for number, line in enumerate(text.split("\n"), 1):
         hosts = [match.group(1) for match in URL_PATTERN.finditer(line)]
         if any(not is_documentation_host(host) for host in hosts):
             findings.append(Finding(relative, number, "M18", "hardcoded URL", False))

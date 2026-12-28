@@ -601,10 +601,7 @@ def _retry_delay_seconds(retry_after: str | None) -> float:
             parsed = None
         if parsed is not None and parsed >= 0:
             return min(parsed, MAX_RETRY_DELAY_SECONDS)
-    return min(
-        RETRY_DELAY_SECONDS + random.uniform(0, RETRY_DELAY_JITTER_SECONDS),
-        MAX_RETRY_DELAY_SECONDS,
-    )
+    return RETRY_DELAY_SECONDS + random.uniform(0, RETRY_DELAY_JITTER_SECONDS)
 
 
 def _is_context_overflow(error: HTTPError) -> bool:

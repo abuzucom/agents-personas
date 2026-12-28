@@ -80,7 +80,9 @@ def finding_problems(item: object, context: ReviewContext, checks: dict) -> list
     if not isinstance(item, dict):
         return ["finding must be a JSON object"]
     problems = []
-    check = checks.get(item.get("check"))
+    check_id = item.get("check")
+    # Model output is untrusted JSON. A list or object ID is unhashable.
+    check = checks.get(check_id) if isinstance(check_id, str) else None
     if check is None:
         problems.append(f"unknown check {item.get('check')}")
     elif item.get("method") != check.method:
@@ -114,9 +116,13 @@ def location_problems(file: object, line: object, context: ReviewContext) -> lis
 
 
 def hunk_ranges(patch: str) -> tuple[range, ...]:
-    """Return the new-side line range of every hunk in one patch."""
+    """Return the new-side line range of every hunk in one patch.
+
+    Git ends a patch line at a newline only. splitlines() would let added
+    text pose as a hunk header.
+    """
     spans = []
-    for text in patch.splitlines():
+    for text in patch.split("\n"):
         header = HUNK_HEADER.match(text)
         if header is None:
             continue
@@ -132,14 +138,16 @@ def escalation_problems(entries: object, checks: dict) -> list[str]:
         return ["VERDICT_JSON escalations must be an array"]
     problems = []
     for entry in entries:
-        if not isinstance(entry, dict) or entry.get("check") not in checks or not entry.get("decision"):
+        check_id = entry.get("check") if isinstance(entry, dict) else None
+        if not isinstance(check_id, str) or check_id not in checks or not entry.get("decision"):
             problems.append("escalations need a known check and the missing decision")
     return problems
 
 
 def required_verdict(findings: list[dict], escalations: list) -> str:
     """Return the verdict the severity rule demands."""
-    if any(item.get("severity") in BLOCKING_SEVERITIES for item in findings):
+    severities = [item.get("severity") for item in findings]
+    if any(isinstance(severity, str) and severity in BLOCKING_SEVERITIES for severity in severities):
         return "BLOCK"
     return "NEEDS-HUMAN" if escalations else "APPROVE"
 
@@ -170,7 +178,12 @@ def prescan_problems(entries: object, context: ReviewContext) -> list[str]:
     resolved = set()
     problems = []
     for entry in entries:
-        if not isinstance(entry, dict) or entry.get("status") not in PRESCAN_STATUSES or not entry.get("reason"):
+        if (
+            not isinstance(entry, dict)
+            or not isinstance(entry.get("id"), str)
+            or entry.get("status") not in PRESCAN_STATUSES
+            or not entry.get("reason")
+        ):
             problems.append("prescan entries need an id, a confirmed or dismissed status, and a reason")
             continue
         resolved.add(entry.get("id"))

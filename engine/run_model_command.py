@@ -35,7 +35,8 @@ FORWARDED_ENVIRONMENT = frozenset({
     "PATH",
     "HOME",
     "LANG",
-    "SystemRoot",
+    # os.environ holds upper-case names on Windows.
+    "SYSTEMROOT",
     "TEMP",
     "TMP",
 })

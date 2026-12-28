@@ -33,7 +33,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import repeat, starmap
 from pathlib import Path
 from typing import TypedDict
@@ -376,7 +376,12 @@ def validate_reply(
     require_coverage: bool = False,
     ignore_paths: tuple[str, ...] = (),
 ) -> tuple[str, dict]:
-    """Return the verdict and payload of a reply that passes the engine and persona checks."""
+    """Return the verdict and payload of a reply that passes the engine and persona checks.
+
+    With allow_narration, the envelope copy that the persona hook receives
+    holds allow_narration true. A persona with its own narration rule then
+    skips that rule, as the engine does.
+    """
     verdict, payload = check_review_response.validate_response(
         response, json_mode, finding_rules, allow_narration, require_coverage
     )
@@ -384,6 +389,8 @@ def validate_reply(
     if problem:
         raise check_review_response.ResponseError(problem)
     sent = json.loads(case_path.read_text(encoding="utf-8"))
+    if allow_narration:
+        sent["allow_narration"] = True
     present, problems = call_hook(persona_dir, "validate_reply", [payload, response, sent])
     if not present:
         return verdict, payload
@@ -420,13 +427,27 @@ def review_chunk(
     """Review one envelope with at most one retry after an invalid reply.
 
     Every reply ends in a verdict. A retry that stays invalid goes to
-    settle_rejected_reply.
+    settle_rejected_reply. A failure without a verdict carries the replies
+    rejected before it, so failure.json shows them.
     """
+    checks = ReplyChecks(case_path, json_mode, finding_rules, persona_dir, require_coverage, ignore_paths)
+    attempts: list[dict] = []
+    try:
+        return review_attempts(options, system_prompt, checks, run_name, attempts)
+    except ReviewError as error:
+        error.attempts = error.attempts or attempts
+        raise
+
+
+def review_attempts(
+    options: RunOptions, system_prompt: str, checks: ReplyChecks, run_name: str, attempts: list[dict]
+) -> ChunkResult:
+    """Call the model up to two times and append each rejected reply to attempts."""
+    case_path = checks.case_path
     work = case_path.parent
     stem = f"{case_path.stem}.{run_name}" if run_name else case_path.stem
     note = ""
     problem = ""
-    attempts: list[dict] = []
     retry_files: tuple[Path, Path] | None = None
     # The chunk result counts the repeats the engine removed from every attempt.
     removed_total = 0
@@ -443,22 +464,22 @@ def review_chunk(
             diagnostics = review_output.clean_text(completed.stderr.strip(), MAX_PROBLEM_CHARS)
             raise ReviewError(f"model command failed with exit code {completed.returncode}: {diagnostics}")
         response, removed, _entries = check_review_response.remove_repeated_findings_counted(
-            completed.stdout, finding_rules
+            completed.stdout, checks.finding_rules
         )
         removed_total += removed
         # A block that its own Class line marks dismissed states no finding and never reaches validation.
-        response = check_review_response.remove_dismissed_findings(response, finding_rules)
+        response = check_review_response.remove_dismissed_findings(response, checks.finding_rules)
         try:
             if read_usage(usage_path).get("truncated") is True:
                 raise check_review_response.ResponseError(TRUNCATED_PROBLEM)
             verdict, payload = validate_reply(
                 response,
                 case_path,
-                json_mode,
-                finding_rules,
-                persona_dir,
-                require_coverage=require_coverage,
-                ignore_paths=ignore_paths,
+                checks.json_mode,
+                checks.finding_rules,
+                checks.persona_dir,
+                require_coverage=checks.require_coverage,
+                ignore_paths=checks.ignore_paths,
             )
         except check_review_response.ResponseError as error:
             problem = str(error)[:MAX_PROBLEM_CHARS]
@@ -472,11 +493,7 @@ def review_chunk(
             verdict, payload["findings"], response, read_usage(usage_path), repeats_removed=removed_total
         )
     return settle_rejected_reply(
-        NarratedReply(response, usage_path, removed_total),
-        narrated,
-        ReplyChecks(case_path, json_mode, finding_rules, persona_dir, require_coverage, ignore_paths),
-        problem,
-        attempts,
+        NarratedReply(response, usage_path, removed_total), narrated, checks, problem, attempts
     )
 
 
@@ -491,24 +508,15 @@ def settle_rejected_reply(
     no finding, so a person reads the rejected reply. A hook defect still
     raises ReviewError.
     """
+    repaired: ChunkResult | None = None
     if narrated is not None:
-        try:
-            return narration_fallback(
-                narrated,
-                checks.case_path,
-                checks.json_mode,
-                checks.finding_rules,
-                checks.persona_dir,
-                problem,
-                attempts,
-                checks.ignore_paths,
-            )
-        except ReviewError as error:
-            if not isinstance(error.__cause__, check_review_response.ResponseError):
-                raise
-            problem = f"{problem}; {error.__cause__}"[:MAX_PROBLEM_CHARS]
-    # A reply that the provider cut is incomplete. No repair makes it a whole report.
-    repaired = None if problem == TRUNCATED_PROBLEM else repair_rejected_reply(rejected, checks)
+        # The repairs below keep the narration, so none of them can pass.
+        settled, problem = settle_narrated_reply(narrated, checks, problem, attempts)
+        if settled is not None:
+            return settled
+    elif problem != TRUNCATED_PROBLEM:
+        # A reply that the provider cut is incomplete. No repair makes it a whole report.
+        repaired = repair_rejected_reply(rejected, checks)
     if repaired is not None:
         return repaired
     report = f"Rejection reason: {problem}\n\nRejected reply:\n{rejected.response}"
@@ -521,6 +529,50 @@ def settle_rejected_reply(
         repeats_removed=rejected.repeats_removed,
         attempts=attempts,
     )
+
+
+def settle_narrated_reply(
+    narrated: NarratedReply, checks: ReplyChecks, problem: str, attempts: list[dict]
+) -> tuple[ChunkResult | None, str]:
+    """Return the NEEDS-HUMAN result of a narrating reply, or None, and the rejection reason.
+
+    A verdict below the persona tier minimum rises to that minimum for a
+    second check, so the findings of such a reply still reach a person. The
+    result stays NEEDS-HUMAN and stores the reply as the model wrote it.
+    """
+    result, failure = try_narration_fallback(narrated, checks, problem, attempts)
+    if result is not None:
+        return result, problem
+    problem = f"{problem}; {failure}"[:MAX_PROBLEM_CHARS]
+    raised = raised_reply(narrated.response, checks)
+    if raised is None:
+        return None, problem
+    result, _failure = try_narration_fallback(replace(narrated, response=raised), checks, problem, attempts)
+    if result is None:
+        return None, problem
+    return replace(result, report=narrated.response), problem
+
+
+def try_narration_fallback(
+    narrated: NarratedReply, checks: ReplyChecks, problem: str, attempts: list[dict]
+) -> tuple[ChunkResult | None, str]:
+    """Return the narration fallback result, or None with the check that rejects the reply."""
+    try:
+        result = narration_fallback(
+            narrated,
+            checks.case_path,
+            checks.json_mode,
+            checks.finding_rules,
+            checks.persona_dir,
+            problem,
+            attempts,
+            checks.ignore_paths,
+        )
+    except ReviewError as error:
+        if not isinstance(error.__cause__, check_review_response.ResponseError):
+            raise
+        return None, str(error.__cause__)
+    return result, ""
 
 
 def repair_rejected_reply(rejected: NarratedReply, checks: ReplyChecks) -> ChunkResult | None:
@@ -658,11 +710,7 @@ def finding_classes(findings: list, canonical: list | None = None) -> set:
 
     A canonical entry from the canonical_classes hook replaces the raw class.
     """
-    return {
-        str(known or item.get("class") or item.get("file"))
-        for item, known in _paired_classes(findings, canonical)
-        if isinstance(item, dict)
-    }
+    return {str(known or item.get("class") or item.get("file")) for item, known in _paired_classes(findings, canonical)}
 
 
 def merge_findings(
@@ -676,8 +724,6 @@ def merge_findings(
     """
 
     def identity(item, known) -> tuple:
-        if not isinstance(item, dict):
-            return (repr(item),)
         return (known or item.get("class"), item.get("file"), item.get("line"))
 
     seen = set(starmap(identity, _paired_classes(first, first_canonical)))
@@ -754,9 +800,9 @@ def confirm_block(first: ChunkResult, confirmation: ChunkResult, persona_dir: Pa
     raised = first.verdicts_raised + confirmation.verdicts_raised
     if confirmation.verdict == "BLOCK" and repeated:
         return ChunkResult("BLOCK", findings, report, usage, first.reason, runs, removed, notes, verdicts_raised=raised)
-    reason = (
-        f"BLOCK not confirmed: the confirmation run returned {confirmation.verdict} without a repeated finding class"
-    )
+    reason = f"BLOCK not confirmed: the confirmation run returned {confirmation.verdict}"
+    if confirmation.verdict == "BLOCK":
+        reason += " without a repeated finding class"
     return ChunkResult(
         "NEEDS-HUMAN", findings, report, usage, reason, runs, removed, notes, confirmation.attempts, raised
     )
@@ -900,8 +946,7 @@ def run_mode(options: RunOptions) -> dict:
     """Review one mode, write result.json, and return the result."""
     started = time.monotonic()
     persona_dir, manifest = reviewers.load_persona(options.root, options.persona)
-    reviewers.resolve_review_modes(manifest, options.mode)
-    entry = manifest["modes"][options.mode]
+    entry = reviewers.review_mode_entry(manifest, options.mode)
     if options.stage not in STAGES:
         raise ReviewError(f"unknown stage {options.stage!r}. Use one of {', '.join(STAGES)}")
     caps = reviewers.resolve_caps(entry, options.requested_caps)

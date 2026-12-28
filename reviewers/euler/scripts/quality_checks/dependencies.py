@@ -108,6 +108,31 @@ def load_json(path: Path) -> dict:
     return data
 
 
+def read_table(data: dict, key: str) -> dict:
+    """Return a nested manifest table, or an empty table with a warning on another type."""
+    value = data.get(key)
+    if value is None or isinstance(value, dict):
+        return value or {}
+    sys.stderr.write(f"warning: skipped manifest key '{key}': expected a table. Fix the manifest to check it.\n")
+    return {}
+
+
+def read_strings(data: dict, key: str) -> list[str]:
+    """Return the strings of a manifest list, with a warning on another type."""
+    value = data.get(key)
+    if value is None:
+        return []
+    items = [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
+    if not isinstance(value, list) or len(items) != len(value):
+        sys.stderr.write(f"warning: manifest key '{key}': expected a list of strings. Fix the manifest to check it.\n")
+    return items
+
+
+def read_version(spec: object) -> str:
+    """Return the version text of a dependency spec that is a string or a table."""
+    return str(spec.get("version", "") if isinstance(spec, dict) else spec)
+
+
 def normalize_package(name: str) -> str:
     """Return a PEP 503 normalized package name."""
     return re.sub(r"[-_.]+", "-", name).lower()
@@ -135,7 +160,7 @@ def join_requirement_lines(text: str) -> list[tuple[int, str]]:
     """Return logical requirement lines with continuations joined and hash options removed."""
     logical: list[tuple[int, list[str]]] = []
     continued = False
-    for number, line in enumerate(text.splitlines(), 1):
+    for number, line in enumerate(text.split("\n"), 1):
         stripped = line.rstrip()
         if not continued:
             logical.append((number, []))
@@ -163,7 +188,7 @@ def unpinned_poetry(relative: str, poetry: dict) -> list[Finding]:
     for name, spec in poetry.items():
         if name == "python" or (isinstance(spec, dict) and ("path" in spec or "rev" in spec)):
             continue
-        version = spec.get("version", "") if isinstance(spec, dict) else str(spec)
+        version = read_version(spec)
         if not EXACT_SEMVER.match(version.lstrip("=")):
             findings.append(Finding(relative, 1, "D1", f"'{name}' uses unpinned spec '{version}'", False))
     return findings
@@ -172,11 +197,12 @@ def unpinned_poetry(relative: str, poetry: dict) -> list[Finding]:
 def unpinned_pyproject(relative: str, path: Path) -> list[Finding]:
     """D1 for pyproject.toml project and poetry dependencies."""
     data = load_toml(path)
-    project = data.get("project") or {}
-    requirements = list(project.get("dependencies") or [])
-    for extra in (project.get("optional-dependencies") or {}).values():
-        requirements.extend(extra)
-    poetry = ((data.get("tool") or {}).get("poetry") or {}).get("dependencies") or {}
+    project = read_table(data, "project")
+    requirements = read_strings(project, "dependencies")
+    extras = read_table(project, "optional-dependencies")
+    for name in extras:
+        requirements.extend(read_strings(extras, name))
+    poetry = read_table(read_table(read_table(data, "tool"), "poetry"), "dependencies")
     findings = unpinned_requirement_lines(relative, [(1, item) for item in requirements])
     return findings + unpinned_poetry(relative, poetry)
 
@@ -186,10 +212,10 @@ def unpinned_cargo(relative: str, path: Path) -> list[Finding]:
     data = load_toml(path)
     findings = []
     for section in CARGO_SECTIONS:
-        for name, spec in (data.get(section) or {}).items():
+        for name, spec in read_table(data, section).items():
             if isinstance(spec, dict) and ("path" in spec or "rev" in spec):
                 continue
-            version = spec.get("version", "") if isinstance(spec, dict) else str(spec)
+            version = read_version(spec)
             if not version.startswith("="):
                 findings.append(Finding(relative, 1, "D1", f"'{name}' uses unpinned spec '{version}'", False))
     return findings
@@ -198,7 +224,7 @@ def unpinned_cargo(relative: str, path: Path) -> list[Finding]:
 def unpinned_workflow(relative: str, text: str) -> list[Finding]:
     """D1 for workflow and action uses: references."""
     findings = []
-    for number, line in enumerate(text.splitlines(), 1):
+    for number, line in enumerate(text.split("\n"), 1):
         match = USES_LINE.match(line)
         if not match or match.group(1).startswith("./"):
             continue
@@ -229,7 +255,11 @@ def check_unpinned(path: Path, relative: str, text: str) -> list[Finding]:
 
 
 def lockfile_finding(root: Path, relative: str, changed: set[str] | None) -> Finding | None:
-    """Return the D2 finding for one manifest, or None."""
+    """Return the D2 finding for one manifest, or None.
+
+    A lockfile that changed alone carries the finding itself. The prescan
+    drops a finding on an unchanged file.
+    """
     path = Path(relative)
     siblings = [(path.parent / lockfile).as_posix() for lockfile in LOCKFILES[path.name]]
     present = [sibling for sibling in siblings if (root / sibling).is_file()]
@@ -237,11 +267,13 @@ def lockfile_finding(root: Path, relative: str, changed: set[str] | None) -> Fin
         return Finding(relative, 1, "D2", "manifest has no lockfile", False)
     if changed is None:
         return None
-    manifest_changed = relative in changed
-    if manifest_changed == any(sibling in changed for sibling in present):
-        return None
-    message = "manifest changed without its lockfile" if manifest_changed else "lockfile changed alone"
-    return Finding(relative, 1, "D2", message, False)
+    changed_lockfiles = [sibling for sibling in present if sibling in changed]
+    if relative in changed:
+        message = "manifest changed without its lockfile"
+        return None if changed_lockfiles else Finding(relative, 1, "D2", message, False)
+    if changed_lockfiles:
+        return Finding(changed_lockfiles[0], 1, "D2", "lockfile changed alone", False)
+    return None
 
 
 def check_lockfile_drift(root: Path, relatives: list[str], changed: list[str] | None) -> list[Finding]:
@@ -264,7 +296,7 @@ def declared_python(root: Path) -> dict[str, str]:
                 declared[import_name(match.group(1))] = manifest.name
     pyproject = root / "pyproject.toml"
     if pyproject.is_file():
-        for requirement in (load_toml(pyproject).get("project") or {}).get("dependencies") or []:
+        for requirement in read_strings(read_table(load_toml(pyproject), "project"), "dependencies"):
             match = REQUIREMENT_NAME.match(requirement)
             if match:
                 declared[import_name(match.group(1))] = pyproject.name
@@ -352,7 +384,7 @@ def unused_js(root: Path, sources: list[Path]) -> list[Finding]:
     if not manifest.is_file():
         return []
     data = load_json(manifest)
-    declared = {name for section in PACKAGE_JSON_SECTIONS for name in (data.get(section) or {})}
+    declared = {name for section in PACKAGE_JSON_SECTIONS for name in read_table(data, section)}
     imported = first_js_package_locations(root, sources)
     findings = [
         Finding("package.json", 1, "D5", f"'{name}' is declared but never imported", False)

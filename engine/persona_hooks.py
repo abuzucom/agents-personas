@@ -16,7 +16,10 @@ The engine process never imports the hook file.
 
 - validate_reply(payload, response, envelope) -> list[str]
   Returns problems with a reply that passed the engine validator. A problem
-  triggers the same single retry as an engine problem.
+  triggers the same single retry as an engine problem. After a retry that
+  still narrates, the engine keeps the findings under NEEDS-HUMAN. The
+  envelope then holds "allow_narration": true, and a persona with its own
+  narration rule skips that rule.
 - forced_verdict(context) -> tuple[str, str] | None
   Returns a verdict and its reason that the run takes when it is more
   severe than the chunk verdicts.

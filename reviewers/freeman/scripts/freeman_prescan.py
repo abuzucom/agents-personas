@@ -18,7 +18,12 @@ import ast
 import fnmatch
 import os
 import re
+import sys
 from pathlib import Path, PurePosixPath
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import parser_limits  # resolved through the path set above
 
 # A file above this size skips every scan and goes to the unreviewed list.
 MAX_FILE_BYTES = 1024 * 1024
@@ -28,6 +33,7 @@ MAX_INDEXED_TESTS = 2000
 SOURCE_LAYOUT_ROOT = "src"
 LAYERS = ("unit", "integration", "e2e")
 HUNK_HEADER = re.compile(r"^@@ -\d+(?:,\d+)? \+(?P<start>\d+)(?:,\d+)? @@")
+PATCH_HEADER = "diff --git "
 TEST_SEGMENTS = frozenset({"tests", "__tests__"})
 JS_SUFFIXES = (".js", ".ts", ".jsx", ".tsx")
 JS_TEST_MARKERS = (".test.", ".spec.")
@@ -71,13 +77,21 @@ CONTROL_WHITESPACE = frozenset("\n\t")
 
 
 def parse_added_lines(patch: str) -> set[int]:
-    """Return head line numbers of added lines in one file patch."""
+    """Return head line numbers of added lines in one file patch.
+
+    Git ends a patch line at a newline only. splitlines() also breaks at
+    characters such as a form feed, so added text could pose as a hunk
+    header. A file type change holds two patches, so a new patch header ends
+    the hunk.
+    """
     added: set[int] = set()
     line_number = 0
     in_hunk = False
-    for line in patch.splitlines():
+    for line in patch.split("\n"):
         header = HUNK_HEADER.match(line)
-        if header:
+        if line.startswith(PATCH_HEADER):
+            in_hunk = False
+        elif header:
             line_number = int(header.group("start"))
             in_hunk = True
         elif not in_hunk:
@@ -89,6 +103,24 @@ def parse_added_lines(patch: str) -> set[int]:
         elif line.startswith(" "):
             line_number += 1
     return added
+
+
+def to_text_lines(source: str, added: set[int]) -> set[int]:
+    """Return the text line numbers of git line numbers in one head file.
+
+    The scans and the Python parser also end a line at a lone carriage
+    return. Git does not, so such a file needs its numbers mapped.
+    """
+    if "\r" not in source.replace("\r\n", "\n"):
+        return added
+    numbers: set[int] = set()
+    start = 1
+    for git_line, line in enumerate(source.split("\n"), 1):
+        end = start + line.removesuffix("\r").count("\r")
+        if git_line in added:
+            numbers.update(range(start, end + 1))
+        start = end + 1
+    return numbers
 
 
 def parse_layout(value: str) -> list[tuple[str, str]]:
@@ -348,7 +380,7 @@ def scan_test_file(path: str, text: str, added: set[int]) -> list[tuple[int, str
 
     A Python file that fails to parse raises SyntaxError for the caller.
     """
-    lines = text.splitlines()
+    lines = text.split("\n")
     found = scan_determinism(text, lines, added) + scan_stale_markers(path, lines, added, True)
     if path.endswith(".py"):
         found += scan_python_tests(ast.parse(text), added)
@@ -468,13 +500,20 @@ def index_source_file(path: str, text: str, tests: dict[str, str]) -> list[dict]
 
 
 def _read_tests(head_dir: Path, test_paths: list[str]) -> dict[str, str]:
-    """Return the readable test file texts keyed by path."""
+    """Return the readable test file texts keyed by path, without files that exhaust the parser."""
     texts = {}
     for path in test_paths:
         text, _skipped = read_head_file(head_dir, path)
         if text is not None:
             texts[path] = text
-    return texts
+    limited = find_limited(head_dir, list(texts))
+    return {path: text for path, text in texts.items() if path not in limited}
+
+
+def find_limited(head_dir: Path, paths: list[str]) -> set[str]:
+    """Return the Python paths whose parse exhausts the parser. Pass readable head files only."""
+    targets = {Path(head_dir) / path: path for path in paths if path.endswith(".py")}
+    return {targets[target] for target in parser_limits.find_parser_limit_files(list(targets))}
 
 
 def index_sources(head_dir: Path, sources: dict[str, str], layout: list[tuple[str, str]]) -> list[dict]:
@@ -517,7 +556,7 @@ def scan_changed_file(path: str, text: str, added: set[int], layout: list[tuple[
         return [(path, *item) for item in found], {"file": path, "layer": layer, "source": source}
     if path.endswith(".py"):
         ast.parse(text)
-    found = sorted(scan_stale_markers(path, text.splitlines(), added, False))
+    found = sorted(scan_stale_markers(path, text.split("\n"), added, False))
     return [(path, *item) for item in found], None
 
 
@@ -529,13 +568,22 @@ def build_prescan(head_dir: Path, changed: list[str], patches: dict[str, str], o
     layers: list[dict] = []
     sources: dict[str, str] = {}
     unreviewed: list[str] = []
+    texts: dict[str, str] = {}
     for path in changed:
         text, skipped = read_head_file(head_dir, path)
-        if text is None:
-            unreviewed += [path] if skipped else []
+        if text is not None:
+            texts[path] = text
+        elif skipped:
+            unreviewed.append(path)
+    limited = find_limited(head_dir, list(texts))
+    unreviewed += sorted(limited)
+    for path, text in texts.items():
+        if path in limited:
             continue
+        source = (Path(head_dir) / path).read_bytes().decode("utf-8", errors="replace")
+        added = to_text_lines(source, parse_added_lines(patches.get(path, "")))
         try:
-            items, layer = scan_changed_file(path, text, parse_added_lines(patches.get(path, "")), layout)
+            items, layer = scan_changed_file(path, text, added, layout)
         except SyntaxError:
             unreviewed.append(path)
             continue

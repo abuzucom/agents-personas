@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.20.1] (2026-12-28)
+## [1.20.2] (2026-12-28)
 
 ### Added
 - Adopt the pi client files of `abuzucom/agents`. `integrations/pi/` holds
@@ -64,6 +64,43 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Correct `docs/template-drift.md`. It named v2.50.0 as the template revision.
   It listed `DRIFT.md`, `adopters/`, `plan/`, and
   `test_check_conflict_markers.py` as declined. This repository holds all four.
+- `engine/build_pr_case.py` keeps each patch with its own file when a path
+  changes its file type. Git writes two patches for such a path. The earlier
+  pairing moved every later patch to the wrong file and dropped the last one.
+  Any other count difference stops the build.
+- The euler, generay, and freeman prescans end a patch line at a newline only.
+  A form feed, a line separator, or a lone carriage return in added text no
+  longer moves the added line numbers and hides candidates.
+- The euler dependency checks warn about a manifest key of an unexpected type
+  and skip it. Such a manifest no longer stops the review.
+- The freeman prescan tests each Python file in a child process first. A file
+  that exhausts the parser becomes unreviewed. An indexed test file of that
+  kind marks the test index incomplete.
+- The engine removes a note block with field labels in any case. Such a
+  retry reply no longer ends the run without a verdict.
+- The generay reply rules report a check, severity, or prescan ID that is not
+  a string. The reply then gets its retry.
+- A narrating retry with a verdict below the persona tier minimum keeps its
+  findings under NEEDS-HUMAN. The persona hook receives `allow_narration` in
+  the envelope, and euler skips its own narration rule on it.
+- The euler hook rejects a finding on a line outside the diff hunks.
+- `failure.json` holds the replies rejected before a later failure. The
+  failure comment no longer states that the engine rejected every reply.
+- The euler prescan reports a lockfile that changed alone on the lockfile. The
+  missing-tests finding cites a source file outside `exclude_paths`.
+- A BLOCK confirmation names a missing repeated class only when the second run
+  blocked.
+- `engine/run_review.py` and `engine/build_pr_case.py` refuse a mode argument
+  that is not exactly one mode name.
+- `engine/reviewers.py` reports an option type that is not a string. The
+  sandbox command holds the fixed bubblewrap path only. The adapter runner
+  forwards `SYSTEMROOT`. A binary file with an undecodable name counts once as
+  unreviewed.
+- Remove redundant checks of states that earlier code already rules out. The
+  removals cover `engine/call_model.py`, `engine/run_review.py`, and the havel
+  `check_regime_refs.py`.
+- Add `tests/test_engine_patch_pairing.py`, `tests/test_engine_logic_guards.py`,
+  and `tests/test_persona_logic_guards.py`.
 
 ## [1.19.1] (2026-12-26)
 
