@@ -76,7 +76,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The freeman prescan tests each Python file in a child process first. A file
   that exhausts the parser becomes unreviewed. An indexed test file of that
   kind marks the test index incomplete.
-- The engine removes a note block whose field labels differ in case. Such a
+- The engine removes a note block with field labels in any case. Such a
   retry reply no longer ends the run without a verdict.
 - The generay reply rules report a check, severity, or prescan ID that is not
   a string. The reply then gets its retry.
@@ -96,8 +96,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   sandbox command holds the fixed bubblewrap path only. The adapter runner
   forwards `SYSTEMROOT`. A binary file with an undecodable name counts once as
   unreviewed.
-- Remove four checks of states that earlier code already rules out. They sat in
-  `engine/call_model.py`, `engine/run_review.py`, `review.yml`, and the havel
+- Remove redundant checks of states that earlier code already rules out. The
+  removals cover `engine/call_model.py`, `engine/run_review.py`, and the havel
   `check_regime_refs.py`.
 - Add `tests/test_engine_patch_pairing.py`, `tests/test_engine_logic_guards.py`,
   and `tests/test_persona_logic_guards.py`.
