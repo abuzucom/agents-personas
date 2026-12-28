@@ -152,13 +152,15 @@ each pin bump. A change to the pins alone does not satisfy this rule.
 | `docs/` | The migration guide, the `pull_request_target` policy guide, and the consolidation plan. |
 | `tests/` | Engine, persona, workflow, and policy tests. |
 | `scripts/`, `hooks/` | Repository policy checks and agent gates from `abuzucom/agents`. |
+| `broker/`, `integrations/pi/`, `.pi/` | The policy broker, the pinned gate extension, and the project settings for the pi client. |
 | `tools/release_personas.py` | Tag checks, the source archive, checksums, and notes for `release.yml`. |
 
 ## Verifying changes
 
 - `python scripts/run_tests.py` runs the test suite. The suite needs Git
-  2.29 or later for its SHA-256 fixtures. The resolve script tests need
-  Node. A machine without Node skips that module.
+  2.29 or later for its SHA-256 fixtures. The resolve script tests and the
+  head SHA guard tests need Node. A local machine without Node skips both
+  modules. A CI run without Node fails.
 - `make lint PYTHON=python` runs the prose and policy checks.
 - `make lint-code` runs ruff, mypy, and yamllint. Install the hash-pinned
   tools first with `python -m pip install --require-hashes -r

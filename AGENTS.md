@@ -141,7 +141,7 @@ profiles, and clones from the current operation.
 Follow the authorization procedure in `docs/agent-policy/enforcement.md`.
 Restate the exact command and every target. Wait for confirmation. Record the
 authorization, command, and execution time. Zone deletes use
-`scripts/delete_zone_path.py`. It asks.
+`scripts/delete_zone_path.py`. It requests consent.
 
 **Refuse without a prompt.** The hooks refuse the targets and command families
 listed in `docs/agent-policy/enforcement.md`.
@@ -311,8 +311,8 @@ credentials, or GitHub authentication state. Never run `gh auth setup-git`
 or use a browser for login, refresh, or token recovery. Only an active human
 handles authentication recovery.
 
-Allow read-only GitHub MCP tools to fetch issues, PRs, and comments when the
-wrapper reports no authenticated account. Deny high-risk deletions, API
+Allow read-only GitHub MCP tools on a verified read server to fetch issues,
+PRs, and comments, whatever the `gh` login state. Deny high-risk deletions, API
 mutations, public visibility changes, token output, authentication changes,
 and shared GitHub CLI denylist commands, including documented GitHub CLI
 aliases. Unconditionally deny `gh release`, `gh repo clone`, `gh repo fork`,

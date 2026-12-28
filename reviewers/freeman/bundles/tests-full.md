@@ -618,7 +618,7 @@ outcome. The test crosses the flow boundaries with real or sandbox services. Tes
 uncovered.
 
 Each finding names the flow and its `declared` or `inferred` label. An inferred flow caps at Escalate. Coverage in
-another repository, a staging pipeline, or manual QA stays invisible to the review. Each finding therefore asks a
+another repository, a staging pipeline, or manual QA stays invisible to the review. Each finding asks a
 person to confirm the gap.
 
 ### T2.1a Core user flow

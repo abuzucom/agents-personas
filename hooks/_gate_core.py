@@ -452,6 +452,16 @@ CONFIGURED_MIRROR_UNREADABLE_REASON = ("a git push with no refspec reads `remote
                                        "Fix the value, then push again")
 CONFIGURED_MIRROR_KEY = "remote.{}.mirror"
 CONFIGURED_MIRROR_INVALID_DETAIL = "`{}` holds a value Git rejects as a boolean"
+CONFIGURED_MIRROR_READ_FAILED_REASON = ("a git push with no refspec reads `remote.<name>.mirror` "
+                                        "from Git config, and Git could not read it ({}). "
+                                        "Check that Git runs and the config files are readable, "
+                                        "then push again")
+CONFIGURED_MIRROR_READ_FAILED_DETAIL = "`{}`: {}"
+# Git exits 128 when it dies on a fatal error. After a successful config
+# listing, that exit on the boolean read means Git rejected the value.
+GIT_FATAL_EXIT_CODE = 128
+# `git config --type=bool` prints `true` or this canonical false word.
+GIT_BOOL_FALSE = "false"
 GIT_TRUE_WORDS = frozenset({"true", "yes", "on"})
 GIT_FALSE_WORDS = frozenset({"false", "no", "off"})
 # Git scales a config integer by one trailing unit letter.
@@ -596,6 +606,13 @@ def _push_remote_name(args: list, pairs: list, state: dict) -> str:
     return DEFAULT_PUSH_REMOTE
 
 
+def _push_config_environment(environment: list) -> dict:
+    """Return the process environment with the command's own assignments applied."""
+    config_environment = dict(os.environ)
+    config_environment.update(_assignment_map(environment or []))
+    return config_environment
+
+
 def _configured_push_pairs(cwd: str, global_args: list, environment: list,
                            unreadable_reason: str = CONFIGURED_PUSH_UNREADABLE_REASON) -> tuple:
     """Return (pairs, state, reason) for the config a plain git push reads.
@@ -603,8 +620,7 @@ def _configured_push_pairs(cwd: str, global_args: list, environment: list,
     `unreadable_reason` names the config key the caller reads when the config
     read fails.
     """
-    config_environment = dict(os.environ)
-    config_environment.update(_assignment_map(environment or []))
+    config_environment = _push_config_environment(environment)
     state, reason = _git_global_state(global_args or [], cwd,
                                       _git_environment(environment or []))
     if state is None:
@@ -622,12 +638,12 @@ def _configured_push_pairs(cwd: str, global_args: list, environment: list,
 
 
 def _parse_git_boolean(value: str) -> "bool | None":
-    """Return the boolean the gate reads from a config value, or None for none.
+    """Return a listing-based boolean reading of a config value, or None for none.
 
-    Git reads a bare key as true and an empty value as false. The config
-    listing prints both shapes the same way, so the gate cannot tell them
-    apart. The gate reads both as true on purpose. An empty value therefore
-    denies where Git would push normally.
+    The config listing prints a bare key and an empty value the same way.
+    This reading takes both as true. The push gate reads
+    `remote.<name>.mirror` through `_git_config_boolean` instead, which
+    applies Git's own rules.
     """
     text = value.strip().casefold()
     if not text or text in GIT_TRUE_WORDS:
@@ -643,21 +659,48 @@ def _parse_git_boolean(value: str) -> "bool | None":
         return None
 
 
-def _configured_mirror_verdict(pairs: list, remote: str) -> tuple:
+def _git_config_boolean(state: dict, environment: dict, key: str) -> bool:
+    """Return Git's own boolean reading of one config key.
+
+    The config listing prints a bare key and an empty value the same way.
+    Git reads the first as true and the second as false. `git config
+    --type=bool` applies Git's rules to every source the push reads. A value
+    Git rejects, or a failed read, raises OSError. Only the exact word
+    `false` reads as false. Any other output reads as a mirror and denies.
+    """
+    command, read_environment = _config_reader_command(state, environment, True)
+    command.extend(["config", "--type=bool", "--includes", "--get", key])
+    text = _run_config_reader(command, read_environment).decode("utf-8").strip()
+    return text != GIT_BOOL_FALSE
+
+
+def _mirror_read_failed_reason(key: str, error: BaseException) -> str:
+    """Return the deny reason for a mirror read that failed for a reason other than the value."""
+    detail = CONFIGURED_MIRROR_READ_FAILED_DETAIL.format(sanitize(key), sanitize(str(error)))
+    return CONFIGURED_MIRROR_READ_FAILED_REASON.format(detail)
+
+
+def _configured_mirror_verdict(pairs: list, remote: str, state: dict,
+                               environment: list) -> tuple:
     """Deny a plain git push that `remote.<name>.mirror` turns into a mirror push.
 
     Git then forces every branch and deletes remote branches with no local
     counterpart, with no force flag on the command line. A value Git rejects
-    as a boolean denies, because the push stays unclassified.
+    as a boolean denies with the value reason. Any other failed read denies
+    with the read failure reason, because the push stays unclassified.
     """
-    values = _config_values(pairs, "remote", remote, "mirror")
-    if not values:
+    if not _config_values(pairs, "remote", remote, "mirror"):
         return "", ""
-    mirrors = _parse_git_boolean(values[-1])
-    if mirrors is None:
-        key = sanitize(CONFIGURED_MIRROR_KEY.format(remote))
-        detail = CONFIGURED_MIRROR_INVALID_DETAIL.format(key)
-        return "deny", CONFIGURED_MIRROR_UNREADABLE_REASON.format(detail)
+    key = CONFIGURED_MIRROR_KEY.format(remote)
+    try:
+        mirrors = _git_config_boolean(state, _push_config_environment(environment), key)
+    except (OSError, UnicodeError, ValueError, subprocess.TimeoutExpired) as error:
+        rejected = (isinstance(error, ConfigReadExitError)
+                    and error.returncode == GIT_FATAL_EXIT_CODE)
+        if rejected:
+            detail = CONFIGURED_MIRROR_INVALID_DETAIL.format(sanitize(key))
+            return "deny", CONFIGURED_MIRROR_UNREADABLE_REASON.format(detail)
+        return "deny", _mirror_read_failed_reason(key, error)
     return ("deny", FORCED_EVERY_BRANCH_REASON) if mirrors else ("", "")
 
 
@@ -673,7 +716,7 @@ def _configured_push_verdict(args: list, cwd: str, global_args: list,
     if pairs is None:
         return "deny", reason
     remote = _push_remote_name(args, pairs, state)
-    decision, reason = _configured_mirror_verdict(pairs, remote)
+    decision, reason = _configured_mirror_verdict(pairs, remote, state, environment)
     if decision:
         return decision, reason
     key = CONFIGURED_PUSH_KEY.format(remote)
@@ -701,7 +744,8 @@ def _configured_every_branch_verdict(args: list, cwd: str, global_args: list,
                                                   CONFIGURED_MIRROR_UNREADABLE_REASON)
     if pairs is None:
         return "deny", reason
-    return _configured_mirror_verdict(pairs, _push_remote_name(args, pairs, state))
+    return _configured_mirror_verdict(pairs, _push_remote_name(args, pairs, state),
+                                      state, environment)
 
 
 def forced_push_destination_verdict(args: list, cwd: str = "", global_args: list = None,
@@ -780,7 +824,15 @@ READ_SUBCOMMANDS = frozenset({"status", "diff", "log", "show", "blame",
 # same config check as a read. Plan mode permits no object write. The set
 # stays out of READ_SUBCOMMANDS, so plan mode still refuses merge-tree.
 DRIVER_CHECKED_INSPECTIONS = frozenset({"merge-tree"})
-READ_VERDICT_SUBCOMMANDS = READ_SUBCOMMANDS | DRIVER_CHECKED_INSPECTIONS
+# Read-only built-ins with no option that writes a file or runs a program.
+# git_read_verdict checks only config and environment. Transport, viewer,
+# signer, and diff helper built-ins stay out.
+GIT_READ_BUILTINS = frozenset({
+    "check-ignore", "rev-list", "ls-tree", "show-ref", "for-each-ref",
+    "name-rev", "count-objects", "show-branch", "var", "check-ref-format",
+    "version",
+})
+READ_VERDICT_SUBCOMMANDS = READ_SUBCOMMANDS | DRIVER_CHECKED_INSPECTIONS | GIT_READ_BUILTINS
 PLAN_MODE = "plan"
 # Plan mode keeps these inspection-only subcommands open. Each one reads
 # objects, refs, or the index without writing any of them.
@@ -833,15 +885,86 @@ def expand_git_alias(subcommand: str, entries: dict, chain: tuple = ()) -> tuple
     return (entries or {}).get(f"alias.{name}", ""), ""
 
 
+BUILTIN_UNCLASSIFIED_REASON = "git {} is a Git built-in that the gate does not classify"
+BUILTIN_UNKNOWN_REASON = ("git {} has a configured alias. The gate could not confirm "
+                          "whether Git runs a built-in of that name instead")
+UNKNOWN_SUBCOMMAND_REASON = ("git {}: not a git subcommand and not a declared alias, "
+                             "so the gate cannot tell what this runs")
+BUILTIN_CASE_REASON = ("git {} differs from a Git built-in only in letter case. On a "
+                       "case-insensitive file system Git can run that built-in")
+BUILTIN_EXACT = "exact"
+BUILTIN_CASE = "case"
+BUILTIN_UNCONFIRMED = "unconfirmed"
+BUILTIN_NONE = ""
+
+
+def _builtin_status(name: str, cwd: str) -> str:
+    """Return how `name` relates to the Git built-ins under `cwd`.
+
+    An empty `cwd` skips the query and returns BUILTIN_NONE. A failed query
+    returns BUILTIN_UNCONFIRMED. Git built-in names are lowercase. Git runs
+    an alias for a case variant on a case-sensitive file system. Git can run
+    the built-in on a case-insensitive one.
+    """
+    if not cwd:
+        return BUILTIN_NONE
+    builtins = git_builtin_names(cwd)
+    if builtins is None:
+        return BUILTIN_UNCONFIRMED
+    if name in builtins:
+        return BUILTIN_EXACT
+    if name.lower() in builtins:
+        return BUILTIN_CASE
+    return BUILTIN_NONE
+
+
+@lru_cache(maxsize=None)
+def git_builtin_names(cwd: str) -> "frozenset | None":
+    """Return the built-in command names the trusted Git binary reports.
+
+    Git ignores an alias that shadows a compiled-in built-in. Git runs the
+    alias when a script such as send-email is absent. Only
+    `--list-cmds=builtins` counts. None marks a failed or empty query.
+    Callers then treat a configured alias as unconfirmed. The trusted
+    executable depends only on `cwd`, the process environment, and the
+    policy root. None of them changes within one hook process. The cache
+    key therefore needs only `cwd`. The cache never holds a verdict.
+    """
+    try:
+        command = [_trusted_config_executable(cwd), "--list-cmds=builtins"]
+        output = _run_config_reader(command, _config_read_environment(dict(os.environ)))
+        names = frozenset(output.decode("utf-8").split())
+    except (OSError, UnicodeError, ValueError, subprocess.TimeoutExpired):
+        return None
+    return names or None
+
+
 def _git_alias_verdict(subcommand: str, rest: list, cwd: str,
                        alias_chain: tuple = ()) -> tuple:
-    """Return (decision, reason) for a subcommand git does not define.
+    """Return (decision, reason) for a subcommand outside the known set.
 
     `alias_chain` holds the aliases already expanded. git refuses to run a
     cyclic alias, so a cycle or an over-deep chain denies instead of asking.
+    An empty `cwd` skips the built-in query and reads the alias alone. A
+    case variant of a built-in gets the stronger of an ask and the alias
+    verdict. The file system decides which one Git runs.
     """
+    status = _builtin_status(subcommand, cwd)
+    if status == BUILTIN_EXACT:
+        return "ask", BUILTIN_UNCLASSIFIED_REASON.format(sanitize(subcommand))
     expansion, problem = expand_git_alias(
         subcommand, parse_git_config(cwd), alias_chain)
+    if status == BUILTIN_UNCONFIRMED and expansion:
+        return "ask", BUILTIN_UNKNOWN_REASON.format(sanitize(subcommand))
+    verdict = _alias_expansion_verdict(subcommand, rest, cwd, alias_chain, expansion, problem)
+    if status == BUILTIN_CASE:
+        return strongest(("ask", BUILTIN_CASE_REASON.format(sanitize(subcommand))), verdict)
+    return verdict
+
+
+def _alias_expansion_verdict(subcommand: str, rest: list, cwd: str, alias_chain: tuple,
+                             expansion: str, problem: str) -> tuple:
+    """Return (decision, reason) for what one alias lookup result runs."""
     if problem == ALIAS_CYCLE:
         return "deny", (f"git alias {sanitize(subcommand)} expands into a "
                         "cycle, which git refuses to run")
@@ -849,9 +972,7 @@ def _git_alias_verdict(subcommand: str, rest: list, cwd: str,
         return "deny", (f"git alias expansion exceeds the {MAX_GIT_ALIAS_DEPTH}"
                         "-alias inspection limit")
     if not expansion:
-        return "ask", (f"git {sanitize(subcommand)}: not a git subcommand "
-                       "and not a declared alias, so the gate cannot tell "
-                       "what this runs")
+        return "ask", UNKNOWN_SUBCOMMAND_REASON.format(sanitize(subcommand))
     if expansion.startswith("!"):
         # A shell alias. Classify the text; never expand or run it.
         return "ask", (f"git {sanitize(subcommand)} is a shell alias, "
@@ -2265,8 +2386,8 @@ def _git_operation_verdict(args: list, cwd: str, environment: list,
                            alias_chain: tuple) -> tuple:
     """Return (decision, reason) for what a git argument list runs."""
     subcommand, rest = git_subcommand(args)
-    # update-ref is not a known subcommand, so other forms keep the
-    # unresolved-subcommand ask. A tag ref operand denies outright.
+    # update-ref is a built-in outside the known set. Other forms keep the
+    # unclassified built-in ask. A tag ref operand denies outright.
     if subcommand == "update-ref" and any(
             token.casefold().startswith(TAG_REF_PREFIX) for token in rest):
         return "deny", TAG_WRITE_REASON
@@ -3579,7 +3700,7 @@ POWERSHELL_WRITE_PARAMETERS = {
 }
 PROTECTED_PATH_PARTS = frozenset({
     "hooks", ".claude", "scripts", ".agents", ".codex", ".gemini", ".git",
-    "skills", "broker", "integrations",
+    "skills", "broker", "integrations", ".pi",
 })
 # The canonical policy, its synced copies, and supporting policy documents
 # load as agent instructions.
@@ -4563,7 +4684,13 @@ def git_read_verdict(args: list, cwd: str, assignments: list) -> tuple:
     return "ask", (f"a git read sets {found}, which names a program git runs")
 
 
-def _shell_alias_write_label(expansion: str, entries: dict, chain: tuple) -> tuple:
+def _is_confirmed_builtin(name: str, cwd: str) -> bool:
+    """Return True only when the built-in query under `cwd` succeeded and lists `name`."""
+    return _builtin_status(name, cwd) == BUILTIN_EXACT
+
+
+def _shell_alias_write_label(expansion: str, entries: dict, chain: tuple,
+                             cwd: str = "") -> tuple:
     """Return a write label found inside a Git shell alias."""
     try:
         shell_tokens = shlex.split(expansion[1:])
@@ -4573,7 +4700,7 @@ def _shell_alias_write_label(expansion: str, entries: dict, chain: tuple) -> tup
         if os.path.basename(token).lower().removesuffix(".exe") != "git":
             continue
         nested, nested_rest = git_subcommand(shell_tokens[index + 1:])
-        label, reason = _alias_write_label(nested, nested_rest, entries, chain)
+        label, reason = _alias_write_label(nested, nested_rest, entries, chain, cwd)
         if label or reason:
             return label, reason
         return "", "git shell alias may hide a Git write"
@@ -4581,8 +4708,13 @@ def _shell_alias_write_label(expansion: str, entries: dict, chain: tuple) -> tup
 
 
 def _alias_write_label(subcommand: str, rest: list, entries: dict,
-                       chain: tuple = ()) -> tuple:
-    """Return a resolved write label and an alias-resolution error."""
+                       chain: tuple = (), cwd: str = "") -> tuple:
+    """Return a resolved write label and an alias lookup error.
+
+    A confirmed built-in returns no label and no recursive expansion. Git
+    runs the built-in in place of the alias. A failed query or an empty
+    `cwd` keeps the expansion. Expansion only adds write checks.
+    """
     if subcommand in ("commit", "push"):
         return f"git {subcommand}", ""
     expansion, problem = expand_git_alias(subcommand, entries, chain)
@@ -4590,17 +4722,17 @@ def _alias_write_label(subcommand: str, rest: list, entries: dict,
         return "", "git alias expansion contains a cycle"
     if problem == ALIAS_DEPTH:
         return "", "git alias expansion exceeds the inspection limit"
-    if not expansion:
+    if not expansion or _is_confirmed_builtin(subcommand, cwd):
         return "", ""
     next_chain = chain + (subcommand.lower(),)
     if expansion.startswith("!"):
-        return _shell_alias_write_label(expansion, entries, next_chain)
+        return _shell_alias_write_label(expansion, entries, next_chain, cwd)
     try:
         expanded = shlex.split(expansion)
     except ValueError:
         return "", "git alias could not be inspected"
     nested, nested_rest = git_subcommand(expanded + rest)
-    return _alias_write_label(nested, nested_rest, entries, next_chain)
+    return _alias_write_label(nested, nested_rest, entries, next_chain, cwd)
 
 
 def _git_write_context(state: dict, environment: dict, assignments: list,
@@ -4662,7 +4794,7 @@ def _resolve_git_write_context(state: dict, environment: dict,
         return _ambiguous_git_context(
             state, environment, assignments, subcommand,
             "git subcommand is nonliteral and cannot be resolved")
-    label, alias_error = _alias_write_label(subcommand, rest, entries)
+    label, alias_error = _alias_write_label(subcommand, rest, entries, cwd=state["cwd"])
     if not label and not alias_error:
         return {}
     return _git_write_context(
@@ -4776,7 +4908,27 @@ def resolve_alias(cwd: str, subcommand: str) -> str:
 
 
 def resolve_branch_alias(subcommand: str, arguments: list, entries: dict) -> tuple:
-    """Return literal Git arguments or an explicit alias inspection error."""
+    """Return literal Git arguments or an explicit alias inspection error.
+
+    This legacy form serves existing callers. It runs no built-in query and
+    keeps its original reasons. New code calls resolve_git_subcommand.
+    """
+    return _resolve_branch_subcommand(subcommand, arguments, entries, "")
+
+
+def resolve_git_subcommand(subcommand: str, arguments: list, entries: dict,
+                           cwd: str) -> tuple:
+    """Return literal Git arguments or an explicit resolution error.
+
+    A Git built-in skips alias lookup. Git ignores an alias that shadows a
+    built-in. The trusted Git binary under `cwd` lists the built-ins.
+    """
+    return _resolve_branch_subcommand(subcommand, arguments, entries, cwd)
+
+
+def _resolve_branch_subcommand(subcommand: str, arguments: list, entries: dict,
+                               cwd: str) -> tuple:
+    """Expand aliases to a literal subcommand. An empty `cwd` skips the query."""
     chain = ()
     while True:
         if not subcommand or is_ambiguous(subcommand):
@@ -4784,11 +4936,20 @@ def resolve_branch_alias(subcommand: str, arguments: list, entries: dict) -> tup
         if subcommand in KNOWN_SUBCOMMANDS or subcommand in ("symbolic-ref", "update-ref"):
             return subcommand, arguments, ""
         expansion, problem = expand_git_alias(subcommand, entries, chain)
+        status = _builtin_status(subcommand, cwd)
+        if status == BUILTIN_EXACT:
+            return subcommand, arguments, BUILTIN_UNCLASSIFIED_REASON.format(sanitize(subcommand))
+        if status == BUILTIN_UNCONFIRMED and expansion:
+            return subcommand, arguments, BUILTIN_UNKNOWN_REASON.format(sanitize(subcommand))
+        if status == BUILTIN_CASE:
+            return subcommand, arguments, BUILTIN_CASE_REASON.format(sanitize(subcommand))
         if problem == ALIAS_CYCLE:
             return subcommand, arguments, "Git alias expansion contains a cycle"
         if problem == ALIAS_DEPTH:
             return subcommand, arguments, "Git alias expansion exceeds the inspection limit"
         if not expansion:
+            if cwd:
+                return subcommand, arguments, UNKNOWN_SUBCOMMAND_REASON.format(sanitize(subcommand))
             return subcommand, arguments, "Git alias is unresolved"
         chain += (subcommand.lower(),)
         if expansion.startswith("!"):
@@ -4871,6 +5032,17 @@ def _collect_config_output(process, result: list, limit: int = MAX_CONFIG_BYTES)
         result.append(None)
 
 
+class ConfigReadExitError(OSError):
+    """A config read that Git ended with a nonzero exit code.
+
+    It stays an OSError, so every caller that catches OSError keeps working.
+    """
+
+    def __init__(self, returncode: int) -> None:
+        super().__init__(f"Git configuration read failed with exit code {returncode}")
+        self.returncode = returncode
+
+
 def _run_config_reader(command: list, environment: dict) -> bytes:
     """Read bounded config output and supervise the pipe reader to completion."""
     with subprocess.Popen(
@@ -4888,7 +5060,8 @@ def _run_config_reader(command: list, environment: dict) -> bytes:
             process.wait()
             reader.join()
         if process.returncode or not output or output[0] is None:
-            raise OSError("Git configuration read failed or exceeded the output limit")
+            raise (ConfigReadExitError(process.returncode) if process.returncode
+                   else OSError("Git configuration read failed or exceeded the output limit"))
         return output[0]
 
 
@@ -4916,11 +5089,12 @@ def _branch_config_entries(state: dict, environment: dict) -> dict:
     return dict(_native_config_pairs(state, environment))
 
 
-def _native_config_pairs(state: dict, environment: dict, keep_parameters: bool = False) -> list:
-    """Return every effective config (key, value) pair in Git's order.
+def _config_reader_command(state: dict, environment: dict,
+                           keep_parameters: bool = False) -> tuple:
+    """Return (command prefix, environment) for one native config read.
 
-    Multi-valued keys such as `remote.<name>.push` keep every value.
-    `keep_parameters` includes the settings in GIT_CONFIG_PARAMETERS.
+    The prefix carries the repository location and every `-c` setting from
+    the command. A caller appends the `config` subcommand and its options.
     """
     environment = _config_read_environment(environment, keep_parameters)
     for variable, key in (("GIT_DIR", "git_dir"), ("GIT_WORK_TREE", "work_tree"),
@@ -4930,6 +5104,16 @@ def _native_config_pairs(state: dict, environment: dict, keep_parameters: bool =
     command = [_trusted_config_executable(state["cwd"]), "-C", state["cwd"], "--no-pager"]
     for key, value in state["settings"]:
         command.extend(["-c", key + "=" + value])
+    return command, environment
+
+
+def _native_config_pairs(state: dict, environment: dict, keep_parameters: bool = False) -> list:
+    """Return every effective config (key, value) pair in Git's order.
+
+    Multi-valued keys such as `remote.<name>.push` keep every value.
+    `keep_parameters` includes the settings in GIT_CONFIG_PARAMETERS.
+    """
+    command, environment = _config_reader_command(state, environment, keep_parameters)
     command.extend(["config", "--null", "--list", "--includes"])
     raw = _run_config_reader(command, environment).decode("utf-8")
     pairs = []
@@ -4968,7 +5152,8 @@ def git_branch_context(args: list, cwd: str, assignments: list) -> dict:
     except (OSError, UnicodeError, ValueError, subprocess.TimeoutExpired):
         return _ambiguous_git_context(state, environment, assignments, subcommand,
                                       "Git configuration inspection failed; restore readable bounded config")
-    subcommand, arguments, reason = resolve_branch_alias(subcommand, arguments, entries)
+    subcommand, arguments, reason = resolve_git_subcommand(
+        subcommand, arguments, entries, state["cwd"])
     context = _git_write_context(
         state, environment, assignments, settings, (f"git {sanitize(subcommand)}", reason))
     context["subcommand"] = subcommand
@@ -5472,6 +5657,17 @@ SHELL_PROFILES = ("/.bashrc", "/.bash_profile", "/.bash_login",
                   "/.zshrc", "/.zshenv", "/.zprofile", "/.zlogin",
                   "/.zlogout", "/.cshrc", "/.kshrc", "/.inputrc",
                   "/.config/fish/config.fish")
+# A .npmrc sets the registry and token for every later npm command. The npm view
+# gate exempts the home copy, so every write to any copy asks first.
+NPM_CONFIG_FILES = ("/.npmrc",)
+# A write target that holds an expansion names no file until the shell runs.
+# The startup file check cannot rule out a shell profile or a .npmrc there.
+UNRESOLVED_WRITE_REASON = ("a write to an unresolved path, which may name a shell "
+                           "startup file or a .npmrc")
+# A backtick in an argument marks a command substitution. The Bash parser
+# emits an unquoted substitution as its own token. A quoted word holds the
+# backtick inside the token.
+SUBSTITUTION_MARKER = "`"
 SCHEDULE_PROGRAMS = frozenset({"crontab", "schtasks", "at"})
 FILESYSTEM_REPAIR = frozenset({"fsck", "e2fsck", "xfs_repair", "ntfsfix",
                                "chkdsk", "resize2fs", "tune2fs"})
@@ -5483,26 +5679,45 @@ MODE_PROGRAMS = frozenset({"chmod", "chown", "chgrp", "icacls", "takeown"})
 TRUNCATION_SOURCES = ("/dev/null", "nul")
 
 
-def _names_shell_profile(tokens: list) -> str:
-    """Return the shell profile a token names, or an empty string."""
+def _names_shell_profile(tokens: list, profiles: tuple = SHELL_PROFILES) -> str:
+    """Return the listed startup file a token names, or an empty string."""
     for token in tokens:
         candidate = token.strip().strip('"').strip("'").replace("\\", "/")
         lowered = candidate.lower()
         if any(lowered.endswith(profile) or lowered == profile.lstrip("/")
-               for profile in SHELL_PROFILES):
+               for profile in profiles):
             return candidate
     return ""
 
 
 def profile_verdict(program: str, args: list, redirects: list) -> tuple:
-    """Return (decision, reason) for a write to a shell startup file."""
+    """Return (decision, reason) for a write to a shell startup file or a .npmrc."""
     name = os.path.basename(program).lower()
     writes = name in ("tee", "sed", "cp", "mv", "install", "truncate", "dd")
-    named = _names_shell_profile(list(redirects) + (args if writes else []))
-    if not named:
-        return "", ""
-    return "ask", (f"a write to {sanitize(named)}, which runs at the start of "
-                   "every future shell session")
+    # PowerShell write cmdlets and CMD copy programs name their target in an
+    # operand the POSIX list above does not read.
+    targets = (list(redirects) + (args if writes else [])
+               + _known_write_targets(program, args, []))
+    named = _names_shell_profile(targets)
+    if named:
+        return "ask", (f"a write to {sanitize(named)}, which runs at the start of "
+                       "every future shell session")
+    named = _names_shell_profile(targets, NPM_CONFIG_FILES)
+    if named:
+        return "ask", (f"a write to {sanitize(named)}, which sets the npm registry and its "
+                       "token for later npm commands")
+    # Only write targets count. An expansion in a source operand does not
+    # decide where the write lands.
+    write_targets = _known_write_targets(program, args, redirects)
+    if any(is_ambiguous(target) for target in write_targets):
+        return "ask", UNRESOLVED_WRITE_REASON
+    # The Bash parser splits an unquoted backtick substitution from the word
+    # it joins. A target such as `pwd`/out.txt then reads as the literal
+    # /out.txt. A quoted word keeps the backtick inside one token. Any
+    # argument that holds a backtick may be part of the target.
+    if write_targets and any(SUBSTITUTION_MARKER in token for token in args):
+        return "ask", UNRESOLVED_WRITE_REASON
+    return "", ""
 
 
 def process_verdict(program: str, args: list) -> tuple:

@@ -55,11 +55,11 @@ and defaults to 1. A full page prints the next page number.
 Both forms target only `origin`. The command gate allows reads on any branch
 state, including detached HEAD. Posting requires active human consent. The
 gate denies posting on detached HEAD. The wrapper accepts only a regular
-ASCII draft file directly in the git-ignored `.comment-drafts/` directory.
+UTF-8 draft file directly in the git-ignored `.comment-drafts/` directory.
 Use real newlines for line breaks.
 
-Posting requires `os.open` support for both `dir_fd` and `O_NOFOLLOW`. Windows
-lacks both. Posting exits 2 on Windows. Reads still work.
+POSIX reads drafts with `dir_fd` and `O_NOFOLLOW`. Windows uses no-follow
+handles. Other platforms exit 2. Reads still work.
 
 Comments have no Git equivalent or fallback. After a failed comment operation,
 report the blocker to the active human and stop.
@@ -73,14 +73,14 @@ human request.
 ## REST write forms
 Sessions without GraphQL run these wrapper forms over REST. Each asks:
 - `run issue edit <n> --body-file <draft> [--title <text>]`
-- `run issue create --title <text> --body-file <draft>`
+- `run issue create --title <text> --body-file <draft> [--repo <core repository>]`
 - `run issue close <n> [--reason completed|not_planned]`
 - `run issue reopen <n>`
 - `run pr create --draft --title <text> --body-file <draft> [--base <b>]`
 - `run pr edit <n> --body-file <draft> [--title <text>]`
 `<draft>` names `.comment-drafts/<file>`. Other options reach `gh`
-unchanged only with stdin or an absolute `<draft>` on a system with
-`O_NOFOLLOW`. Other bodies and refused drafts exit 2. The PR base defaults
+unchanged only with stdin or an absolute `<draft>` on a system with a
+no-follow draft read. Other bodies and refused drafts exit 2. The PR base defaults
 to the primary branch.
 
 ## Git fallback

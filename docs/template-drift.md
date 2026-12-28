@@ -1,16 +1,18 @@
 # Template drift
 
 This file records local differences from the `abuzucom/agents` template.
-The template revision is `e05985f21a78780bc1758e9bfe008c15a1d26832` (v2.50.0).
-The previous revision was `4797f1441eefb6c082dadea3130d28021b30f9a9` (v2.46.0).
+The template revision is `122dbc77eb2f087285ae5fbed471e8c2a13a8ca0` (v2.92.0).
+The previous revision was `322dc78` (v2.81.1).
 
 ## Taken
 
 - `AGENTS.md` and all eight synchronized copies. `scripts/sync.py` generates
   the copies.
-- Every file under `scripts/`, `hooks/`, and `tools/hook-trace/`.
+- Every file under `scripts/`, `hooks/`, and `tools/hook-trace/` except the
+  files listed below.
+- `broker/`, `integrations/pi/`, and `.pi/settings.json`.
 - Every skill under `skills/`, `.claude/skills/`, and `.agents/skills/`.
-- `docs/enforcement-matrix.md`.
+- `docs/enforcement-matrix.md` and `docs/gate-internals.md`.
 - Every file under `tests/` except the modules listed below.
 - `.claude/settings.json`, `.codex/config.toml`, `.codex/hooks.json`,
   `.gemini/settings.json`, and `.agents/hooks.json`.
@@ -23,6 +25,8 @@ The previous revision was `4797f1441eefb6c082dadea3130d28021b30f9a9` (v2.46.0).
 - `.github/workflows/sync-check.yml`, `agents-compliance.yml`,
   `agents-md-compliance.yml`, `gate-integrity.yml`, and
   `immutable-conflict-check.yml`.
+- `DRIFT.md`, `adopters/`, `SECURITY.md`, `SECURITY.md.example`,
+  `CONTRIBUTING.md.example`, and `plan/HANDOFF.md.example`.
 
 ## Declined
 
@@ -31,15 +35,26 @@ The previous revision was `4797f1441eefb6c082dadea3130d28021b30f9a9` (v2.46.0).
   repository owns these workflows.
 - The template `hooks/workflow-scripts.local.txt`. It lists the source
   `scripts/release.py` forms.
-- `ci/`. Plan step 3 moves the review engine into `engine/`.
-- `docs/agent-policy/source-orientation.md`, `DRIFT.md`, `adopters/`,
-  `policy-digests.json`, and `plan/`. These belong to the source repository.
-- The test modules below read declined files. The active human approved the
-  omission of each module. No adopted test changed.
+- `docs/agent-policy/source-orientation.md`, `docs/gate-threat-model.md`,
+  `docs/pr-security-review.md`, `docs/review-read-check-coverage.md`, and
+  `policy-digests.json`. These belong to the source repository. Two messages
+  in `scripts/check_hook_coverage.py` still name `docs/gate-threat-model.md`.
+- `.github/PULL_REQUEST_TEMPLATE.md`, `.github/ISSUE_TEMPLATE.md`, and
+  `.github/FUNDING.yml`.
+- `scripts/advance_personas_pin.py`. It moves the persona pin of the source
+  repository.
+- The test modules below read declined files.
 
 | Module | Declined dependency |
 |---|---|
-| `test_check_conflict_markers.py` | source `README.md`, `plan/` |
+| `test_advance_personas_pin*.py` (six modules) | `advance_personas_pin.py` |
+| `test_freeman_review_inputs.py` | `quality-review-pr.yml` |
+| `test_freeman_review_wiring.py` | `quality-review-pr.yml` |
+| `test_freeman_skip_scope.py` | `quality-review-pr.yml` |
+| `test_head_sha_guard_execution.py` | three declined workflows |
+| `test_sha256_head_sha_wiring.py` | three declined workflows |
+| `test_persona_caller_manifest_digest.py` | `persona-review-labels.yml` |
+| `test_persona_label_review_wiring.py` | `persona-review-labels.yml` |
 | `test_scan_and_hash_wiring.py` | checker installs in declined workflows |
 | `test_policy_distribution.py` | source local policy block in `AGENTS.md` |
 | `test_policy_marker_names.py` | `source-orientation.md` |
@@ -47,7 +62,6 @@ The previous revision was `4797f1441eefb6c082dadea3130d28021b30f9a9` (v2.46.0).
 | `test_policy_size_report_wiring.py` | `policy-size-report.yml` |
 | `test_quality_review_wiring.py` | `quality-review-pr.yml` |
 | `test_security_review_wiring.py` | `security-review-pr.yml` |
-| `test_review_adapter_portable.py` | `ci/` |
 | `test_release_assets.py` | `release.yml`, release assets |
 | `test_release_build_target.py` | `release.yml`, release assets |
 | `test_release_bundle_signer.py` | `release.yml` |
@@ -55,10 +69,31 @@ The previous revision was `4797f1441eefb6c082dadea3130d28021b30f9a9` (v2.46.0).
 | `test_release_draft_refresh.py` | `release.yml` |
 | `test_release_hardening.py` | `release.yml`, source `README.md` |
 | `test_release_latest_stable.py` | `release.yml` |
+| `test_release_step_execution.py` | `release.yml` |
 | `test_release_workflow_wiring.py` | `release.yml` |
+| `test_review_verdict_execution.py` | `security-review-pr.yml`, `quality-review-pr.yml` |
 | `test_review_verdict_producer.py` | `security-review-pr.yml`, `quality-review-pr.yml` |
 | `test_source_publishing_scripts.py` | source `hooks/workflow-scripts.local.txt` |
-| `test_persona_label_review_wiring.py` | `persona-review-labels.yml` |
+
+## Kept local test files
+
+Each module shares a name with a template file and holds local content.
+
+| Module | Local content |
+|---|---|
+| `test_adoption_expiry_parsing.py` | tests of the local expiry parser |
+| `test_check_conflict_markers.py` | a shorter set of checker tests |
+| `test_complete_gate_adoption_main.py` | a larger share of the shard limit per script run |
+| `test_pi_broker.py` | one pin per class in `BrokerStateTest` |
+| `test_security_checkers.py` | cases for the locally banned model |
+| `test_windows_shard_timeout.py` | the macOS and hook coverage limits |
+
+Two local modules cover template cases that the modules above leave out:
+
+- `test_conflict_marker_edge_cases.py` covers UTF-16 files, replace refs,
+  sparse checkouts, backslash paths, and control characters.
+- `test_gate_integrity_head_sha.py` runs the head SHA guard of
+  `gate-integrity.yml`. The module needs Node.
 
 ## Current drift
 
@@ -100,14 +135,31 @@ The previous revision was `4797f1441eefb6c082dadea3130d28021b30f9a9` (v2.46.0).
   Rule 22 on 2026-11-22. The active human approved the move from the shared
   list on 2026-11-26. `tests/test_engine_script_gate.py` and
   `tests/test_persona_script_gate.py` cover both sections.
+- `scripts/banned_models.txt` keeps two entries for one locally banned model.
 - `scripts/check_agent_prose_gate.py` names the same prose files in
   `TARGET_FILES`. `tests/test_check_agent_prose_gate.py` requires that list
   to match `sync-check.yml`.
+- `scripts/check_hook_coverage.py` keeps the 300 second resource shard limit.
+  The template uses 180. The priority list omits two shards of the template
+  `test_check_conflict_markers.py`. The local module holds neither class. The
+  list adds two shards of `test_gate_transaction_route.py`.
+- `scripts/report_adoption_status.py` keeps the local expiry parser and its
+  warning text. The parser accepts the ISO 8601 form with a `T` separator.
 - `sync-check.yml` names this repository's prose files in the prose and
-  ASCII steps. The workflow omits the template-file ASCII step. This
-  repository holds none of those template files.
+  ASCII steps. The ASCII step for template files names the three `.example`
+  files. This repository holds no `.github` template file.
+- `sync-check.yml` sets a 60 second shard limit on the macOS test job and on
+  the hook coverage step.
+- `integrations/pi/README.md` states that the repository adopts no `.pi`
+  directory. The template ships `.pi/settings.json`. The README also links to
+  `docs/pi-policy.md`. The template holds no such file. `pin.json` pins the
+  README bytes. The text stays unchanged for that reason.
+- `.gitattributes` adds line ending rules for the persona files.
+- `.gitignore` and `LICENSE` keep the local versions.
+- `.local-path-allowlist` keeps one approved entry.
 - `.claudeignore` drops the JavaScript entries. This repository holds Python
   only.
 - `hook-coverage-baseline.json` is the template file without regeneration.
   `--write-baseline` refuses to run as root. The adopting environment ran as
-  root. Every file under `hooks/` is byte-identical to the template.
+  root. Every file under `hooks/` except `workflow-scripts.local.txt` is
+  byte-identical to the template.

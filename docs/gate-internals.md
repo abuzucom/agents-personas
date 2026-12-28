@@ -96,6 +96,79 @@ prose choices as advice. Codex rejects `request_user_input` outside Plan mode
 unless `.codex/config.toml` enables `default_mode_request_user_input`. Gemini
 and Antigravity expose neither to hooks.
 
+## Pi
+Run pi through its extension with `broker/pi_broker.py`. This repository
+ships a pinned copy of the extension under `integrations/pi/`. The copy
+comes from `abuzucom/pi-neapple-pizza` at commit
+`65f441a5f3f872fddaee7dd72d06fe15bdcfc17b`. `integrations/pi/pin.json` names
+that commit and the SHA-256 digest of each extension file.
+`scripts/check_pi_extension_pin.py` fails when a file below
+`integrations/pi/` is extra, missing, or changed. CI runs it and runs
+`node --test integrations/pi/agents-gate.test.ts` on Linux, macOS, and
+Windows. The pinned files keep the source text byte for byte. The pinned
+README and docstring still say that the repository adopts no `.pi`
+directory. That text predates `.pi/settings.json`.
+
+The extension lives in both repositories. A change to it lands in both. A
+change made here goes to `abuzucom/pi-neapple-pizza`. A change made there
+comes back here. Each side then pins the commit that holds the change. The
+pin check proves only that the copy here matches `pin.json`. No check
+proves that the named commit holds the same change in
+`abuzucom/pi-neapple-pizza`. Review covers that step.
+
+`.pi/settings.json` lists `../integrations/pi/agents-gate.ts`. pi resolves
+project settings paths from the `.pi` directory. pi loads project settings
+only after project trust. `defaultProjectTrust` defaults to `ask`. The
+first session in a checkout prompts for trust. A trusted checkout then loads the
+gates without `-e`. `--no-approve` skips trust-gated project resources.
+That session and an untrusted project load no project extension and run no
+pi gate. `--no-extensions` turns discovered extensions off. Git hooks, CI,
+and the `AGENTS.md` context file still apply in those sessions. A broker
+deny at session start shows a notice and does not end the session. Every
+broker failure on a tool call denies that call.
+
+`hooks/pi_client_gate.py` follows the request and response format of the
+pinned chain. A change to that format needs a matching change in both
+repositories. `broker/` ships in this repository but sits outside the
+shared file set. An adopter copies `broker/` with the extension. The broker
+pin covers the gate closure, and `GATE_PATHS` includes `integrations/pi`.
+The broker snapshot therefore holds the extension files. The extension
+shows a consent dialog for an ask. The bare `hooks/pi_client_gate.py` command has
+no consent channel. It turns every ask into a deny. That reason starts with
+the missing consent prompt and then quotes the gate reason. Branch recovery,
+pull request creation, comments, and other consent acts then stop.
+
+pi MCP calls reach the MCP gate as `mcp__<server>__<tool>` or through the
+`mcp` proxy tool with `server`, `tool`, and `args` fields. Any other tool
+name denies and names both shapes.
+
+A GitHub MCP read passes without consent only on a verified read server.
+`READ_SERVERS` in `hooks/deny_mcp_github_writes.py` names `github` and
+`plugin_engineering_github`. Add another exact server name, one per line,
+to `hooks/mcp-read-servers.local.txt` through the gate transaction. The
+file is optional and absent from a fresh checkout. A missing file adds no
+server. A line that starts with `#` is a comment. A linked list, a list over
+16384 bytes, or a list with a non-ASCII byte anywhere adds no server. The
+read-server deny reason names these rules.
+
+The broker records every decision with its tool name and reason in
+`decisions.jsonl` below its state directory. The state directory is
+`%LOCALAPPDATA%\agents-pi-broker` on Windows and
+`$XDG_STATE_HOME/agents-pi-broker` or `~/.local/state/agents-pi-broker`
+elsewhere. `PI_BROKER_STATE` overrides it. Read the log to find the denial
+behind a stopped session.
+
+On Windows, `scripts/trusted_gh.py` reads `.comment-drafts/` files through
+handles that open a reparse point itself. The drafts directory opens with
+list access and stays open without delete sharing during the read. Windows
+checks share modes only against a handle with data access.
+
+A draft holds 1 to 262144 bytes of valid UTF-8. The wrapper refuses control
+and bidi characters except tab, newline, and carriage return. It also refuses
+invisible characters that no common text uses, such as U+200B. Joiners and
+variation selectors pass. The restricted label check ignores both groups. A
+title in a REST write form follows the same character rule and holds one line.
+
 ## Cloud sessions
 A setup script running `pre-commit install --hook-type pre-push` restores the
 pre-push check. Start each cloud session inside one repository. Its hooks
@@ -119,6 +192,16 @@ The check also reads the payload `last_assistant_message`. The `Stop` event
 can fire before the final reply reaches the transcript file. A block reason
 names the first mismatch by position only. It never quotes the compaction
 text.
+
+A manual compaction starts no model turn. In Claude Code the
+`UserPromptSubmit` hook writes the exact expected block to
+`.scratch/<session id>/compaction-disclosure.txt` on each human prompt until
+a response passes the check. The added context names the file. It never
+quotes the compaction text. An unreadable transcript gives the human a notice.
+A failed write gives the human a notice and adds no context. Neither case
+rejects the prompt. An automatic compaction inside a turn sends no prompt
+event. A blocked `Stop` check writes the file in every case. No other client
+writes it.
 
 The Codex `Stop` hook applies the same exact-copy check to the rollout file
 named by `transcript_path`. The last line with `type` `compacted` marks the

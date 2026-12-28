@@ -14,6 +14,57 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.20.1] (2026-12-28)
+
+### Added
+- Adopt the pi client files of `abuzucom/agents`. `integrations/pi/` holds
+  the pinned gate extension. `.pi/settings.json` registers it.
+  `scripts/check_pi_extension_pin.py` checks the pin. The `pi-extension`
+  job in `sync-check.yml` runs the extension tests. The job uses
+  `actions/setup-node` v5.0.0, pinned by commit.
+- Add the template tests of the v2.92.0 gates. Add
+  `tests/test_security_review_fixes.py` and
+  `tests/test_security_verdict_fixes.py`. Both cover adopted gates and were
+  absent since the v2.81.1 adoption.
+- Add `tests/test_conflict_marker_edge_cases.py`. It covers UTF-16 files,
+  replace refs, sparse checkouts, backslash paths, and control characters.
+- Add `tests/test_gate_integrity_head_sha.py`. It runs the head SHA guard of
+  `gate-integrity.yml` under Node.
+- `scripts/report_adoption_status.py` reads a token expiry in the ISO 8601
+  form with a `T` separator.
+
+### Changed
+- Adopt the `abuzucom/agents` v2.92.0 gate set at commit `122dbc7`. The
+  update covers hooks, client registrations, the pi broker, shared scripts,
+  skills, policy documents, and gate tests. `docs/project-orientation.md`
+  records the new pin.
+- Five gate behaviors permit more than v2.81.1:
+  - The command gate allows `npm view` lookups.
+  - The command gate allows 11 more read-only Git commands.
+  - An empty `remote.<name>.mirror` value no longer denies a push.
+  - An optional `hooks/mcp-read-servers.local.txt` can list MCP read servers.
+    This repository holds no such file.
+  - The pi gate reads calls through the `mcp` proxy tool.
+- `scripts/trusted_gh.py` accepts valid UTF-8 in comment and body drafts.
+- `scripts/prose_bans.txt` gains six entries. Drop one newly banned word from
+  `reviewers/freeman/docs/checks/T2.md`, the Freeman bundle, and the 0.17.2
+  entry below.
+- Take `DRIFT.md` and `adopters/` as shipped in v2.92.0.
+- Update 14 existing test files for the new gates. Active human approval
+  covers each file.
+- Keep the local shard limits, prose file lists, expiry parser, and class pin
+  of `tests/test_pi_broker.py`.
+- `sync-check.yml` checks dashes and ASCII in the three `.example` files.
+
+### Fixed
+- Give two classes of `tests/test_gate_transaction_route.py` the 300 second
+  resource limit in `scripts/check_hook_coverage.py`. Both copy a gate root
+  and run the real installer. `CandidateRefusalTest` reached the 90 second
+  limit on one Windows run. An earlier run took 59 seconds.
+- Correct `docs/template-drift.md`. It named v2.50.0 as the template revision.
+  It listed `DRIFT.md`, `adopters/`, `plan/`, and
+  `test_check_conflict_markers.py` as declined. This repository holds all four.
+
 ## [1.19.1] (2026-12-26)
 
 ### Added
@@ -1120,7 +1171,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `tests/test_scan_request_label.py`.
 - Stop reporting a replaced review as a failure. A cancelled review
   posted `Review failed before a verdict`. It now publishes no check run.
-  The newer run that replaced it owns the check. A stale check therefore
+  The newer run that replaced it owns the check. A stale check
   never lands after the newer verdict. The gate step skips a cancelled
   job.
 

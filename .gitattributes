@@ -20,6 +20,12 @@ reviewers/generay/SYNC.md text eol=lf
 reviewers/freeman/AUDIT.md text eol=lf
 reviewers/freeman/docs/checks/*.md text eol=lf
 reviewers/freeman/bundles/*.md text eol=lf
+docs/project-orientation.md text eol=lf
+
+# The pinned pi extension copy and its settings keep LF on every platform.
+# scripts/check_pi_extension_pin.py hashes the checked-out bytes.
+integrations/pi/** text eol=lf
+.pi/** text eol=lf
 
 # Protected gate files never receive conflict markers. A marker makes a hook
 # fail to parse. The client then locks every tool or runs without the gate.
@@ -35,6 +41,8 @@ hooks/** merge=binary
 scripts/banned_models.txt merge=binary
 integrations/pi/** merge=binary
 integrations/broker/** merge=binary
+broker/** merge=binary
+.pi/** merge=binary
 .gitattributes merge=binary
 scripts/complete_gate_adoption.py merge=binary
 scripts/verify_gate_modules.py merge=binary
