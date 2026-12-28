@@ -210,7 +210,8 @@ class FakeGitHub:
 class IdentityBatchTest(unittest.TestCase):
     """The identity check reads a range by page and never skips a commit."""
 
-    shas = [f"{index:040x}" for index in range(1, 151)]
+    # Violations name the first 12 characters, so the index sits there.
+    shas = [f"{index:012x}".ljust(40, "0") for index in range(1, 151)]
     base = "a" * 40
 
     def violations(self, github: FakeGitHub, base: str) -> list[str]:
@@ -243,7 +244,10 @@ class IdentityBatchTest(unittest.TestCase):
         github = FakeGitHub(self.shas)
         with mock.patch.dict(IDENTITY, {"login": "someone-else"}):
             found = self.violations(github, self.base)
-        self.assertEqual(len(found), 2 * len(self.shas))
+        self.assertEqual(found, [
+            f"{sha[:check_commit_attribution.SHORT_SHA_LENGTH]}: {role} noreply login "
+            "does not match GitHub identity"
+            for sha in self.shas for role in ("author", "committer")])
 
 
 if __name__ == "__main__":

@@ -65,7 +65,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   GitHub identities by page. It looks up each unlisted commit on its own.
 - `scripts/prose_policy.py` finds line numbers and overlaps through sorted
   indexes. Each finding no longer rescans the text and all earlier findings.
-- Add `tests/test_checker_batch_reads.py` and
+- Add `tests/test_checker_batch_reads.py`,
+  `tests/test_commit_field_guards.py`, and
   `tests/test_prose_policy_scaling.py`.
 - Give two classes of `tests/test_gate_transaction_route.py` the 300 second
   resource limit in `scripts/check_hook_coverage.py`. Both copy a gate root

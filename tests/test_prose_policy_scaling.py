@@ -8,22 +8,20 @@ from scripts import prose_policy
 LINE_COUNT = 200
 SPAN_LIMIT = 7
 OCCUPIED = [(1, 2), (3, 5), (6, 7)]
+SEARCH_METHODS = frozenset({
+    "count", "find", "index", "partition", "rfind", "rindex", "rpartition", "rsplit", "split"})
 
 
 class CountingText(str):
-    """Count the newline counts and reverse searches one text receives."""
+    """Count every newline lookup one text receives."""
 
     calls = 0
 
-    def count(self, *arguments):
-        """Count one call and return the str result."""
-        self.calls += 1
-        return super().count(*arguments)
-
-    def rfind(self, *arguments):
-        """Count one call and return the str result."""
-        self.calls += 1
-        return super().rfind(*arguments)
+    def __getattribute__(self, name):
+        """Count the lookup when the name belongs to a search method."""
+        if name in SEARCH_METHODS:
+            self.calls += 1
+        return super().__getattribute__(name)
 
 
 class ProseScalingTest(unittest.TestCase):
