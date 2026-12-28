@@ -53,9 +53,9 @@ TIMEOUT_RANGE = (1, 600)
 # digits, which would let a malformed value through.
 LIMIT_PATTERN = re.compile(r"[0-9]{1,4}")
 USAGE_ERROR_EXIT_CODE = 2
-# The Pi broker shards took 117 to 146 seconds on the Windows runner, and one
-# passed 180. Those timings come from pins of the whole tree. A pin of the
-# gate closure has no Windows timing on record.
+# Pi broker shards that pin the whole tree took 117 to 203 seconds on the
+# Windows runner, and one passed 300. Shards that pin the gate closure took
+# up to 70 seconds in one Windows run.
 RESOURCE_SHARD_TIMEOUT_SECONDS = 300
 PROGRESS_INTERVAL_SECONDS = 10
 PROCESS_SHUTDOWN_TIMEOUT_SECONDS = 5
@@ -124,6 +124,10 @@ PRIORITY_TEST_SHARDS = (
     # Each case builds a fixture repository with several real Git commits. A
     # Windows runner took 30.3 seconds and exceeded the default limit.
     "test_plan_template_upgrade.py::PlanTemplateUpgradeTest",
+    # Each class copies a gate root and runs the real installer several
+    # times. One Windows run stopped CandidateRefusalTest at 90 seconds.
+    "test_gate_transaction_route.py::CandidateRefusalTest",
+    "test_gate_transaction_route.py::PrepareRouteTest",
 )
 RESOURCE_HEAVY_TEST_SHARDS = frozenset(PRIORITY_TEST_SHARDS)
 # Shards listed here run alone, with no other shard active. The set ships empty.

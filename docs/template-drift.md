@@ -141,7 +141,8 @@ Two local modules cover template cases that the modules above leave out:
   to match `sync-check.yml`.
 - `scripts/check_hook_coverage.py` keeps the 300 second resource shard limit.
   The template uses 180. The priority list omits two shards of the template
-  `test_check_conflict_markers.py`. The local module holds neither class.
+  `test_check_conflict_markers.py`. The local module holds neither class. The
+  list adds two shards of `test_gate_transaction_route.py`.
 - `scripts/report_adoption_status.py` keeps the local expiry parser and its
   warning text. The parser accepts the ISO 8601 form with a `T` separator.
 - `sync-check.yml` names this repository's prose files in the prose and

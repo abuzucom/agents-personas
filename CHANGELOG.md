@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.20.0] (2026-12-28)
+## [1.20.1] (2026-12-28)
 
 ### Added
 - Adopt the pi client files of `abuzucom/agents`. `integrations/pi/` holds
@@ -57,6 +57,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `sync-check.yml` checks dashes and ASCII in the three `.example` files.
 
 ### Fixed
+- Give two classes of `tests/test_gate_transaction_route.py` the 300 second
+  resource limit in `scripts/check_hook_coverage.py`. Both copy a gate root
+  and run the real installer. `CandidateRefusalTest` reached the 90 second
+  limit on one Windows run. An earlier run took 59 seconds.
 - Correct `docs/template-drift.md`. It named v2.50.0 as the template revision.
   It listed `DRIFT.md`, `adopters/`, `plan/`, and
   `test_check_conflict_markers.py` as declined. This repository holds all four.
