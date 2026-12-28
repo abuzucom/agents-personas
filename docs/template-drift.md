@@ -137,9 +137,13 @@ Two local modules cover template cases that the modules above leave out:
   `tests/test_persona_script_gate.py` cover both sections.
 - `broker/pi_broker.py` reads only the log tail for an append and keeps a
   checkpoint of the verified log. The template parses the whole log twice per
-  decision. `docs/gate-internals.md` describes the checkpoint file.
-  `tests/test_pi_broker_log_cost.py` covers the change. The active human
-  approved it under Rule 22 on 2026-12-28.
+  decision. `decisions.checkpoint.json` sits beside the log and holds the
+  SHA-256 digest of the verified part. A difference or an unusable checkpoint
+  runs the full scan. The agent's user can forge the checkpoint. The `status`
+  command ignores it and checks every record. The shared
+  `docs/gate-internals.md` omits the file. `tests/test_pi_broker_log_cost.py`
+  covers the change. The active human approved it under Rule 22 on
+  2026-12-28.
 - `scripts/banned_models.txt` keeps two entries for one locally banned model.
 - `scripts/check_agent_prose_gate.py` names the same prose files in
   `TARGET_FILES`. `tests/test_check_agent_prose_gate.py` requires that list
