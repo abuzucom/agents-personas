@@ -676,6 +676,13 @@ def _dismissed_block(block: list[str]) -> DismissedBlock:
     return DismissedBlock(severity, file, line, class_ids[-1] if class_ids else "")
 
 
+def _is_note_line(line: str) -> bool:
+    """Return whether a line asks for no change or calls its own finding no defect."""
+    if NO_ACTION_FIX_PATTERN.match(line):
+        return True
+    return bool(IMPACT_LABEL_PATTERN.match(line) and SELF_DISMISSAL_PATTERN.search(line))
+
+
 def _note_length(block: list[str]) -> int:
     """Return how many leading lines of a block its note Fix or impact line closes, or zero.
 
@@ -685,13 +692,13 @@ def _note_length(block: list[str]) -> int:
     after them. Text after that blank line, such as an "Out of scope:" note
     under the last block, stays out of the count.
     """
-    is_note = any(
-        NO_ACTION_FIX_PATTERN.match(line) or (IMPACT_LABEL_PATTERN.match(line) and SELF_DISMISSAL_PATTERN.search(line))
-        for line in block
-    )
-    if not is_note:
+    notes = [offset for offset, line in enumerate(block) if _is_note_line(line)]
+    if not notes:
         return 0
-    end = max(offset for offset, line in enumerate(block) if _field_label(line).startswith(BLOCK_FIELD_LABELS)) + 1
+    # The note patterns ignore case, so the label test ignores it too.
+    labels = tuple(label.casefold() for label in BLOCK_FIELD_LABELS)
+    labeled = [offset for offset, line in enumerate(block) if _field_label(line).casefold().startswith(labels)]
+    end = max(notes + labeled) + 1
     while end < len(block) and block[end].strip():
         end += 1
     while end < len(block) and not block[end].strip():

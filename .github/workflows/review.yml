@@ -809,11 +809,10 @@ jobs:
           from pathlib import Path
 
           if os.environ.get("CACHED_HIT") == "true":
+              # The lookup step reuses a failing check run only.
               conclusion = os.environ.get("CACHED_CONCLUSION", "")
               print(f"The earlier check run for this review key stands. Conclusion: {conclusion}.")
-              if conclusion == "failure":
-                  sys.exit("error: the reused review fails this mode")
-              sys.exit(0)
+              sys.exit("error: the reused review fails this mode")
           path = Path(os.environ["RUNNER_TEMP"]) / "review" / "rendered.json"
           if not path.is_file():
               print("::warning title=Review failed before a verdict::"

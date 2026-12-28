@@ -13,6 +13,7 @@ Files that match the mode's ignore_paths leave the case before any of that.
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import os
 import re
@@ -65,6 +66,10 @@ BINARY_NUMSTAT = b"-"
 NUMSTAT_SPLITS = 2
 PATCH_HEADER = b"diff --git "
 PATCH_SEPARATOR = b"\n" + PATCH_HEADER
+# The raw record status of a path that changed its file type, and the number
+# of patches git writes for that path.
+TYPE_CHANGE_STATUS = b"T"
+TYPE_CHANGE_PATCHES = 2
 JSON_INDENT = 2
 # A path longer than this stays out of the envelope. The cap bounds the
 # author-controlled bytes a single name can place in front of the model.
@@ -149,43 +154,65 @@ def read_binary_paths(options: BuildOptions) -> set[str]:
     return binary
 
 
-def split_raw_and_patches(output: bytes) -> tuple[list[bytes], list[bytes]]:
-    """Split 'git diff -z --raw -p' output into raw record paths and per-file patches.
+def split_raw_records(output: bytes) -> tuple[list[tuple[bytes, bytes]], list[bytes]]:
+    """Split 'git diff -z --raw -p' output into (path, status) records and patches.
 
     Each raw record is ':<modes> <ids> <status>' and a path, both NUL-terminated. One more NUL precedes
     the patches. Patch content lines start with ' ', '+', '-', or a backslash, so a line starting with
-    'diff --git ' always opens the next file.
+    'diff --git ' always opens the next patch.
     """
-    paths = []
+    records = []
     offset = 0
     while output.startswith(b":", offset):
         meta_end = output.index(b"\0", offset)
         path_end = output.index(b"\0", meta_end + 1)
-        paths.append(output[meta_end + 1 : path_end])
+        status = output[offset:meta_end].rsplit(b" ", 1)[-1]
+        records.append((output[meta_end + 1 : path_end], status))
         offset = path_end + 1
     section = output[offset + 1 :] if output.startswith(b"\0", offset) else output[offset:]
     if not section:
-        return paths, []
+        return records, []
     pieces = section.split(PATCH_SEPARATOR)
     patches = [pieces[0], *(PATCH_HEADER + piece for piece in pieces[1:])]
     # Every piece but the last lost its trailing newline to the split.
-    return paths, [patch + b"\n" for patch in patches[:-1]] + patches[-1:]
+    return records, [patch + b"\n" for patch in patches[:-1]] + patches[-1:]
+
+
+def split_raw_and_patches(output: bytes) -> tuple[list[bytes], list[bytes]]:
+    """Split 'git diff -z --raw -p' output into raw record paths and patches."""
+    records, patches = split_raw_records(output)
+    return [path for path, _status in records], patches
+
+
+def pair_patches(records: list[tuple[bytes, bytes]], patches: list[bytes]) -> dict[bytes, bytes]:
+    """Return the patch text of each raw record.
+
+    Git splits a file type change, such as symlink to regular file, into a
+    deletion patch and a creation patch. The path keeps both. Any other
+    count difference would move patches between files, so it raises.
+    """
+    counts = [TYPE_CHANGE_PATCHES if status == TYPE_CHANGE_STATUS else 1 for _path, status in records]
+    if sum(counts) != len(patches):
+        raise RuntimeError(f"git diff holds {len(patches)} patches for {len(records)} changed paths. Rerun the build.")
+    remaining = iter(patches)
+    return {
+        path: b"".join(itertools.islice(remaining, count))
+        for (path, _status), count in zip(records, counts, strict=True)
+    }
 
 
 def read_diff(options: BuildOptions) -> tuple[list[str], set[str], dict[str, str], list[str]]:
     """Return changed paths, binary paths, per-file text patches, and undecodable paths."""
     output = run_git(options.repo, "diff", "-z", "--raw", "-p", "--no-renames", "--no-color", diff_range(options))
     try:
-        raw_paths, raw_patches = split_raw_and_patches(output)
+        records, raw_patches = split_raw_records(output)
     except ValueError as error:
         raise RuntimeError("git diff output is malformed. Rerun the build.") from error
-    paths, undecodable = decode_paths(raw_paths)
+    paths, undecodable = decode_paths([path for path, _status in records])
     binary = read_binary_paths(options)
-    by_path = dict(zip(raw_paths, raw_patches, strict=False))
+    by_path = pair_patches(records, raw_patches)
     patches = {
-        path: by_path.get(path.encode("utf-8"), b"").decode("utf-8", errors="replace")
-        for path in paths
-        if path not in binary
+        path: by_path[path.encode("utf-8")].decode("utf-8", errors="replace") for path in paths if path not in binary
     }
     return paths + undecodable, binary, patches, undecodable
 
@@ -525,7 +552,8 @@ def build(options: BuildOptions) -> None:
     budget = chunk_budget(options, changed, hook_context["context"])
     chunks, oversized = pack_chunks(patches, budget, escaped_size)
     chunks, overflow = limit_chunks(chunks, options.max_chunks)
-    unreviewed = sorted(binary) + undecodable + unreviewable + oversized + overflow
+    # A binary file with an undecodable name sits in both lists. It counts once.
+    unreviewed = sorted(binary - set(undecodable)) + undecodable + unreviewable + oversized + overflow
     unreviewed += [path for path in hook_context["unreviewed"] if path not in unreviewed]
     envelopes_dir = options.out_dir / "envelopes"
     envelopes_dir.mkdir(parents=True, exist_ok=True)
@@ -602,8 +630,7 @@ def main(argv: list[str]) -> int:
     }
     try:
         _persona_dir, manifest = reviewers.load_persona(args.root, args.persona)
-        reviewers.resolve_review_modes(manifest, args.mode)
-        mode_entry = manifest["modes"][args.mode]
+        mode_entry = reviewers.review_mode_entry(manifest, args.mode)
         caps = reviewers.resolve_caps(mode_entry, requested)
         for name in caps["clamped"]:
             sys.stderr.write(f"notice: requested {name} exceeds the mode cap. The mode cap applies.\n")

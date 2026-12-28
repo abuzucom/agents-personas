@@ -90,7 +90,8 @@ def _python_paths() -> list[Path]:
 def sandbox_command(command: list[str], workdir: Path, read_only: list[Path], writable: list[Path]) -> list[str]:
     """Return the bubblewrap argument array that runs command in the sandbox."""
     arguments = [
-        bwrap_path() or "bwrap",
+        # wrap() checks this path first. A bare name would search PATH.
+        BWRAP_PATH,
         "--unshare-all",
         "--die-with-parent",
         "--new-session",

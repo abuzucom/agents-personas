@@ -99,9 +99,13 @@ def location_problems(cited_file: object, line: object, context: ReviewContext) 
 
 
 def hunk_ranges(patch: str) -> tuple[range, ...]:
-    """Return the new-side line range of every hunk in one patch."""
+    """Return the new-side line range of every hunk in one patch.
+
+    Git ends a patch line at a newline only. splitlines() would let added
+    text pose as a hunk header.
+    """
     spans = []
-    for text in patch.splitlines():
+    for text in patch.split("\n"):
         header = HUNK_HEADER.match(text)
         if header is None:
             continue
@@ -162,11 +166,15 @@ def prescan_problems(entries: object, context: ReviewContext) -> list[str]:
     return problems
 
 
-def validate(text: str, context: ReviewContext, classes: dict) -> list[str]:
-    """Return every problem in one report. An empty list means valid."""
+def validate(text: str, context: ReviewContext, classes: dict, allow_narration: bool = False) -> list[str]:
+    """Return every problem in one report. An empty list means valid.
+
+    allow_narration skips the narration check. The engine sets it when a
+    retry still narrates and only the findings go to a person.
+    """
     report = review_report.parse_report(text)
     problems = []
-    if review_report.contains_process_narration(text):
+    if not allow_narration and review_report.contains_process_narration(text):
         problems.append("report contains process narration")
     if context.mode == "PR" and (report.label != "VERDICT" or report.final_line_count != 1):
         problems.append(f"expected exactly one final VERDICT line, found {report.final_line_count}")

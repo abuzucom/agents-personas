@@ -215,8 +215,8 @@ def check_headers(root: pathlib.Path, today: datetime.date) -> tuple:
             failures.append(
                 f"{path.name}: header omits the not-legal-advice line. Add a line beginning '{DISCLAIMER}'."
             )
-        sources = SOURCES_PATTERN.search(text)
-        if sources is None or not sources.group(1).strip():
+        # The pattern matches only a line with text after the label.
+        if SOURCES_PATTERN.search(text) is None:
             failures.append(
                 f"{path.name}: header omits a non-empty Sources line. "
                 "Add the statutory and regulator URLs the file draws from."

@@ -201,7 +201,7 @@ def check_rules(path: Path, relative: str, text: str) -> list[Finding]:
     if not rules:
         return []
     findings = []
-    for number, line in enumerate(text.splitlines(), 1):
+    for number, line in enumerate(text.split("\n"), 1):
         if len(line) > MAX_LINE_CHARS:
             continue
         for item in rules:

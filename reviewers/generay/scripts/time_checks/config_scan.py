@@ -112,7 +112,7 @@ def check_ntp_config(path: Path, relative: str, text: str) -> list[Finding]:
     """C27 checks over chrony and ntpd configuration files."""
     if not is_ntp_config(path, text):
         return []
-    lines = text.splitlines()
+    lines = text.split("\n")
     return source_findings(relative, lines) + chrony_ntpd_findings(path, relative, lines)
 
 
@@ -121,7 +121,7 @@ def check_infrastructure(path: Path, relative: str, text: str) -> list[Finding]:
     if not is_config(path):
         return []
     findings = []
-    lines = text.splitlines()
+    lines = text.split("\n")
     world_open = bool(WORLD_CIDR.search(text))
     for number, line in enumerate(lines, 1):
         if path.name.endswith(".keys") and MD5_KEY.match(line):

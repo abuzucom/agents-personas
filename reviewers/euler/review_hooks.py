@@ -37,13 +37,15 @@ def review_context(envelope: dict) -> quality_reply.ReviewContext:
         set(target["files"]),
         {item["id"] for item in target.get("prescan", [])},
         target.get("unreviewed", []),
+        {name: quality_reply.hunk_ranges(patch) for name, patch in target["files"].items()},
     )
 
 
 def validate_reply(payload: dict, response: str, envelope: dict) -> list[str]:
     """Return every QUALITY.md problem in one reply."""
     del payload
-    return quality_reply.validate(response, review_context(envelope), CLASSES)
+    allow_narration = envelope.get("allow_narration") is True
+    return quality_reply.validate(response, review_context(envelope), CLASSES, allow_narration)
 
 
 def required_verdict(payload: dict, envelope: dict) -> str:

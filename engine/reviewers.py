@@ -369,7 +369,8 @@ def option_findings(options: object) -> list[str]:
             continue
         findings += [f"option '{name}': unknown key '{key}'" for key in sorted(set(spec) - OPTION_KEYS)]
         kind = spec.get("type")
-        if kind not in OPTION_TYPES:
+        # A list or object type is unhashable. The string test keeps the lookup safe.
+        if not isinstance(kind, str) or kind not in OPTION_TYPES:
             findings.append(f"option '{name}': type must be one of {sorted(OPTION_TYPES)}")
         elif "default" not in spec or _option_value_problem(name, kind, spec["default"]):
             findings.append(f"option '{name}': default does not match type '{kind}'")
@@ -511,3 +512,15 @@ def resolve_review_modes(manifest: dict, requested: str) -> list[str]:
         if name not in resolved:
             resolved.append(name)
     return resolved
+
+
+def review_mode_entry(manifest: dict, name: str) -> dict:
+    """Return the manifest entry of one review mode.
+
+    One run reviews one mode. A mode list, an empty name, or a name with
+    spaces is no key of the manifest, so it raises ReviewerError.
+    """
+    if name not in manifest["modes"]:
+        raise ReviewerError(f"unknown mode '{name}' for persona '{manifest['persona']}'. Pass one mode name.")
+    resolve_review_modes(manifest, name)
+    return manifest["modes"][name]

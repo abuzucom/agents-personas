@@ -18,18 +18,27 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import time_checks  # resolved through the path set above
 
 HUNK_HEADER = re.compile(r"^@@ -\d+(?:,\d+)? \+(?P<start>\d+)(?:,\d+)? @@")
+PATCH_HEADER = "diff --git "
 # Time checks are file-level only. Every candidate must sit on an added line.
 FILE_CHECKS = list(time_checks.CHECKS)
 
 
 def parse_added_lines(patch: str) -> list[int]:
-    """Return head line numbers of added lines in one file patch."""
+    """Return head line numbers of added lines in one file patch.
+
+    Git ends a patch line at a newline only. splitlines() also breaks at
+    characters such as a form feed, so added text could pose as a hunk
+    header. A file type change holds two patches, so a new patch header ends
+    the hunk.
+    """
     added = []
     line_number = 0
     in_hunk = False
-    for line in patch.splitlines():
+    for line in patch.split("\n"):
         header = HUNK_HEADER.match(line)
-        if header:
+        if line.startswith(PATCH_HEADER):
+            in_hunk = False
+        elif header:
             line_number = int(header.group("start"))
             in_hunk = True
         elif not in_hunk:
@@ -42,6 +51,34 @@ def parse_added_lines(patch: str) -> list[int]:
         elif line.startswith(" "):
             line_number += 1
     return added
+
+
+def to_text_lines(source: str, added: list[int]) -> list[int]:
+    """Return the text line numbers of git line numbers in one head file.
+
+    The checks and the Python parser also end a line at a lone carriage
+    return. Git does not, so such a file needs its numbers mapped.
+    """
+    if "\r" not in source.replace("\r\n", "\n"):
+        return added
+    wanted = set(added)
+    numbers: list[int] = []
+    start = 1
+    for git_line, line in enumerate(source.split("\n"), 1):
+        end = start + line.removesuffix("\r").count("\r")
+        if git_line in wanted:
+            numbers.extend(range(start, end + 1))
+        start = end + 1
+    return numbers
+
+
+def added_text_lines(tree: Path, path: str, patch: str) -> list[int]:
+    """Return the text line numbers that one patch adds to its head file."""
+    added = parse_added_lines(patch)
+    target = tree / path
+    if not target.is_file():
+        return added
+    return to_text_lines(target.read_bytes().decode("utf-8", errors="replace"), added)
 
 
 def is_excluded(path: str, exclude: list[str]) -> bool:
@@ -78,7 +115,7 @@ def build_prescan(
 ) -> tuple[list[dict], list[str]]:
     """Return prescan candidates with global IDs and the scanned files that exhaust the parsers."""
     tree = Path(tree)
-    added = {path: parse_added_lines(patch) for path, patch in patches.items()}
+    added = {path: added_text_lines(tree, path, patch) for path, patch in patches.items()}
     scanned = [path for path in changed if path in patches and not is_excluded(path, exclude)]
     unparsed = remove_parser_limit_files(tree, present_paths(tree, scanned))
     present = [tree / path for path in present_paths(tree, scanned)]

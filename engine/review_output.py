@@ -26,7 +26,7 @@ FLAG_VALUES = {"true": True, "false": False}
 # The failure comment states the conclusion that review.yml publishes for a
 # run without a verdict.
 FAILURE_NOTICE = (
-    "The engine rejected every reply. The check concludes neutral and blocks no merge. No finding below is reported."
+    "The review ended before a verdict. The check concludes neutral and blocks no merge. No finding below is reported."
 )
 # The workflow prints this line as a ::warning annotation. A fixed template
 # and a validated check name keep workflow command syntax out of it.
@@ -262,7 +262,7 @@ def failure_comment_body(failure: dict, run_url: str = "") -> str:
     lines += fenced_text(clean_text(failure.get("error", ""), MAX_COMMENT_CHARS))
     attempts = failure.get("attempts") or []
     if not attempts:
-        lines += ["", "No model reply reached the engine."]
+        lines += ["", "No model reply is on record for this run."]
     for index, attempt in enumerate(attempts, 1):
         lines += ["", f"### Attempt {index}", "", "Rejection reason:", ""]
         lines += fenced_text(clean_text(attempt.get("problem", ""), MAX_COMMENT_CHARS))
