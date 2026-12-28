@@ -22,9 +22,14 @@ SUPPRESSION_MARKERS = (
     "// no" + "lint",
 )
 WEAKENED_CI_PATTERN = re.compile(r"^\s*continue-on-error:\s*true\b")
-# The binding stops at the next parenthesis, so repeated unclosed "catch(" text
-# never rescans the file. The possessive repeats never retry a whitespace run.
-JS_EMPTY_CATCH = re.compile(r"\bcatch\s*+(?:\([^()]*+\)\s*+)?\{\s*+\}")
+# The length bound keeps repeated unclosed "catch(" text from rescanning the
+# file. The possessive repeats never retry a shorter run.
+MAX_BINDING_CHARS = 500
+JS_NESTED_CALL = rf"\([^()]{{0,{MAX_BINDING_CHARS}}}+\)"
+# The first form reads one level of nested calls. The second form ends at the
+# first closing parenthesis, which covers an unbalanced one inside a string.
+JS_CATCH_BINDING = rf"\((?:[^()]|{JS_NESTED_CALL}){{0,{MAX_BINDING_CHARS}}}+\)|\([^)]{{0,{MAX_BINDING_CHARS}}}+\)"
+JS_EMPTY_CATCH = re.compile(rf"\bcatch\s*+(?:(?:{JS_CATCH_BINDING})\s*+)?\{{\s*+\}}")
 JS_DEBUGGER = re.compile(r"^\s*debugger\s*;?\s*$")
 JS_CONSOLE_LOG = re.compile(r"\bconsole\.log\s*\(")
 URL_PATTERN = re.compile(r"https?://([A-Za-z0-9.-]+)")

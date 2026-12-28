@@ -18,12 +18,19 @@ def _catch_lines(text: str) -> list[int]:
 
 
 class EmptyCatchScanTest(unittest.TestCase):
-    """The scan finds empty catch blocks and never rescans unclosed ones."""
+    """The scan finds empty catch blocks and bounds the text it reads per block."""
 
     def test_unclosed_catch_stops_early(self):
-        # A scan that runs past the next parenthesis reports line 1. Repeated
-        # unclosed text then costs quadratic time.
-        self.assertEqual(_catch_lines("catch(\ncatch(\ncatch(e) {}\n"), [3])
+        self.assertEqual(_catch_lines("catch(\ncatch(\ncatch(e) {}\n"), [1])
+        limit = text_scan.MAX_BINDING_CHARS
+        self.assertEqual(_catch_lines("catch(" + "x" * limit + ") {}"), [1])
+        self.assertEqual(_catch_lines("catch(" + "x" * (limit + 1) + ") {}"), [])
+        # Only a start within the limit of the closing parenthesis matches, so
+        # repeated unclosed text never costs quadratic time.
+        opening = "catch(\n"
+        reachable = (limit - 1) // len(opening)
+        count = 2 * limit
+        self.assertEqual(_catch_lines(opening * count + ") {}"), [count - reachable])
 
     def test_empty_catch_forms_found(self):
         for text in (
@@ -36,10 +43,15 @@ class EmptyCatchScanTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(_catch_lines(text), [1])
 
-    def test_nested_parenthesis_not_reported(self):
-        # The bounded scan gives up a binding that holds another parenthesis.
-        self.assertEqual(_catch_lines("try { a(); } catch ({ code = f( }) {}"), [])
-        self.assertEqual(_catch_lines("try { a(); } catch (e(x)) {}"), [])
+    def test_nested_parenthesis_reported(self):
+        for text in (
+            "try { a(); } catch ({ code = f( }) {}",
+            "try { a(); } catch (e(x)) {}",
+            "try { a(); } catch ({ code = f(), text = g(1) }) {}",
+            'try { a(); } catch ({ text = "(" }) {}',
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(_catch_lines(text), [1])
 
     def test_handled_catch_skipped(self):
         self.assertEqual(_catch_lines("try { a(); } catch (e) { log(e); }\npromise.catch(() => {});\n"), [])

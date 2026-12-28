@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.20.5] (2026-12-28)
+## [1.20.7] (2026-12-28)
 
 ### Added
 - Adopt the pi client files of `abuzucom/agents`. `integrations/pi/` holds
@@ -108,8 +108,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   literal. Many starts on one long line cost quadratic time and memory. A
   longer literal yields a Q3 candidate for its line. An index of line starts
   replaces a newline count per match.
-- The euler empty catch scan stops at the next parenthesis. Repeated unclosed
-  `catch(` text no longer costs quadratic time. Add
+- The euler empty catch scan reads at most 500 characters of a binding.
+  Repeated unclosed `catch(` text no longer costs quadratic time. The scan
+  also finds a binding with one level of nested calls. Add
   `tests/test_euler_catch_scan.py`.
 - The euler and generay prescans filter findings against sets that each run
   builds once.

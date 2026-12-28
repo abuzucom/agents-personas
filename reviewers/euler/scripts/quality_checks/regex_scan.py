@@ -138,9 +138,9 @@ def python_patterns(path: Path, text: str) -> list[tuple[int, str]]:
 
 
 def scan_js_literal(text: str, start: int) -> tuple[str, bool]:
-    """Return the body of a JS regex literal opening at start, and whether it passes the length bound.
+    """Return the body of a JS regex literal opening at start, and whether it exceeds the length bound.
 
-    An unterminated literal and a literal past the bound return an empty body.
+    An unterminated literal and a literal above the bound return an empty body.
     """
     position = start
     in_class = False

@@ -101,6 +101,9 @@ class FreemanBlockTest(unittest.TestCase):
         )
         for lines in samples:
             with self.subTest(lines=lines):
+                starts = [number for number, line in enumerate(lines, 1) if freeman.JS_TEST_BLOCK.match(line)]
+                ends = {start: _reference_block_end(lines, start) for start in starts}
+                self.assertEqual(freeman._js_block_ends(lines), ends)
                 expected = []
                 for start, line in enumerate(lines, 1):
                     body = "\n".join(lines[start - 1 : _reference_block_end(lines, start)])
