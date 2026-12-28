@@ -139,6 +139,13 @@ Two local modules cover template cases that the modules above leave out:
 - `scripts/check_agent_prose_gate.py` names the same prose files in
   `TARGET_FILES`. `tests/test_check_agent_prose_gate.py` requires that list
   to match `sync-check.yml`.
+- Six template scripts batch repeated work. `check_compliance_tree.py` and
+  `check_conflict_markers.py` read blobs through one Git process per scan.
+  `check_banned_agents.py`, `check_commit_attribution.py`, and
+  `_commit_trailers.py` read a commit range in one call. `prose_policy.py`
+  looks up positions in sorted indexes. The template keeps one Git process
+  per file or commit. `tests/test_checker_batch_reads.py` and
+  `tests/test_prose_policy_scaling.py` cover the change.
 - `scripts/check_hook_coverage.py` keeps the 300 second resource shard limit.
   The template uses 180. The priority list omits two shards of the template
   `test_check_conflict_markers.py`. The local module holds neither class. The

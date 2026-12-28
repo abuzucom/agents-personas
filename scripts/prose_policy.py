@@ -2,6 +2,7 @@
 """Provide shared advisory prose-policy analysis."""
 from __future__ import annotations
 
+import bisect
 import os
 import re
 import sys
@@ -298,9 +299,13 @@ def _phrase_pattern(phrases: tuple[str, ...]) -> re.Pattern:
 
 
 def _overlaps(finding: Finding, occupied: list[tuple[int, int]]) -> bool:
-    """Return whether a higher-priority finding owns any source span."""
-    return any(finding.start < end and finding.end > start
-               for start, end in occupied)
+    """Return whether a higher-priority finding owns any source span.
+
+    `occupied` holds sorted spans that never overlap. Only the last span
+    that starts before the finding ends can reach into the finding.
+    """
+    following = bisect.bisect_left(occupied, (finding.end,))
+    return following > 0 and occupied[following - 1][1] > finding.start
 
 
 def _collect_pattern(
@@ -312,13 +317,17 @@ def _collect_pattern(
         if _overlaps(finding, occupied):
             continue
         findings.append(finding)
-        occupied.append((finding.start, finding.end))
+        bisect.insort(occupied, (finding.start, finding.end))
 
 
-def _format_finding(text: str, path: str, finding: Finding) -> str:
-    """Return one bounded diagnostic without echoing source content."""
-    line = text.count("\n", 0, finding.start) + 1
-    previous_newline = text.rfind("\n", 0, finding.start)
+def _format_finding(newlines: list[int], path: str, finding: Finding) -> str:
+    """Return one bounded diagnostic without echoing source content.
+
+    `newlines` holds the offset of every newline in the source.
+    """
+    preceding = bisect.bisect_left(newlines, finding.start)
+    line = preceding + 1
+    previous_newline = newlines[preceding - 1] if preceding else -1
     column = finding.start - previous_newline
     return (
         f"warning: {path}:{line}:{column}: {finding.category} "
@@ -340,8 +349,9 @@ def find_violations(
     _collect_sentence_style(prose, findings, occupied)
     _collect_discourse(prose, normalized_path, findings, occupied)
     findings.sort(key=lambda item: (item.start, item.end, item.category))
+    newlines = [match.start() for match in re.finditer("\n", text)]
     return [
-        _format_finding(text, normalized_path, finding)
+        _format_finding(newlines, normalized_path, finding)
         for finding in findings
     ]
 

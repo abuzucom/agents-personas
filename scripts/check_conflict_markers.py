@@ -59,6 +59,9 @@ STAGE_FIELD_INDEX = 2
 SHORT_SHA_LENGTH = 12
 REGULAR_MODES = {"100644", "100755"}
 OBJECT_ID_PATTERN = re.compile(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})\Z")
+# A `git cat-file --batch` answer opens with the object ID, type, and size.
+BLOB_HEADER_PATTERN = re.compile(rb"([0-9a-f]{40}|[0-9a-f]{64}) blob ([0-9]+)\n")
+MAX_BLOB_HEADER_BYTES = 256
 OBJECT_FORMATS = frozenset({"sha1", "sha256"})
 OBJECT_FORMAT_QUERY = "--show-object-format"
 DEFAULT_HASH_VARIABLE = "GIT_DEFAULT_HASH"
@@ -748,52 +751,88 @@ def _object_command(repo_root: str, *args: str) -> list:
     return command
 
 
-def _get_blob_size(sha: str, repo_root: str) -> int:
-    """Query object size without buffering object data."""
-    result = subprocess.run(
-        _object_command(repo_root, "cat-file", "-s", "--", sha),
-        capture_output=True,
-        check=False,
-        cwd=repo_root,
-    )
-    if result.returncode != 0:
-        error_msg = result.stderr.decode(
-            "utf-8", errors="replace"
-        ).strip()
-        raise RuntimeError(
-            f"git cat-file -s {sha[:SHORT_SHA_LENGTH]} failed: {error_msg}"
-        )
-    return int(result.stdout.decode("utf-8", errors="replace").strip())
+class BlobReader:
+    """Read many blobs through one `git cat-file --batch` process.
+
+    The process starts at the first read. Git answers each object ID with a
+    header line that holds the size, so the size check runs before the body
+    reaches memory. A failed answer ends the process, because a leftover body
+    would pose as the next header. The next read then starts a new process.
+    check_compliance_tree reads through this class too.
+    """
+
+    def __init__(self, build_command, cwd: str, max_size: int,
+                 env: dict | None = None) -> None:
+        self._build_command = build_command
+        self._cwd = cwd
+        self._max_size = max_size
+        self._env = env
+        self._process: subprocess.Popen | None = None
+
+    def __enter__(self) -> "BlobReader":
+        return self
+
+    def __exit__(self, *_details: object) -> None:
+        self.close()
+
+    def close(self) -> None:
+        """Stop the Git process and release both pipes."""
+        process = self._process
+        if process is None:
+            return
+        self._process = None
+        process.kill()
+        # Popen closes both pipes and waits when its context ends.
+        with process:
+            pass
+
+    def read(self, object_id: str) -> bytes:
+        """Return one complete blob, or raise RuntimeError."""
+        try:
+            return self._request(object_id)
+        except OSError as err:
+            self.close()
+            raise RuntimeError(
+                f"git cat-file stopped at {object_id[:SHORT_SHA_LENGTH]}: "
+                f"{type(err).__name__}") from err
+        except RuntimeError:
+            self.close()
+            raise
+
+    def _request(self, object_id: str) -> bytes:
+        """Send one object ID and return the body Git answers with."""
+        if not OBJECT_ID_PATTERN.fullmatch(object_id):
+            raise RuntimeError("blob request holds a malformed object id")
+        if self._process is None:
+            self._process = subprocess.Popen(
+                self._build_command(), cwd=self._cwd, env=self._env,
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL)
+        self._process.stdin.write(object_id.encode("ascii") + b"\n")
+        self._process.stdin.flush()
+        stdout = self._process.stdout
+        match = BLOB_HEADER_PATTERN.fullmatch(stdout.readline(MAX_BLOB_HEADER_BYTES))
+        if match is None or match.group(1).decode("ascii") != object_id.lower():
+            raise RuntimeError(
+                f"git cat-file returned no blob for {object_id[:SHORT_SHA_LENGTH]}")
+        size = int(match.group(2))
+        if size > self._max_size:
+            raise RuntimeError(
+                f"blob size ({size} bytes) exceeds limit ({self._max_size} bytes)")
+        # Git ends every body with one newline that the size leaves out.
+        body = stdout.read(size + 1)
+        if len(body) != size + 1 or not body.endswith(b"\n"):
+            raise RuntimeError(
+                f"blob {object_id[:SHORT_SHA_LENGTH]} read {len(body)} bytes; "
+                f"expected {size + 1}")
+        return body[:-1]
 
 
-def _read_blob(
-    sha: str, repo_root: str, max_size: int = MAX_FILE_SIZE,
-    expected_size: int | None = None,
-) -> bytes:
-    """Read a single blob from the git object store with size limit."""
-    proc = subprocess.Popen(
-        _object_command(repo_root, "cat-file", "blob", "--", sha),
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        cwd=repo_root,
-    )
-    data, err = proc.communicate()
-    if proc.returncode != 0:
-        error_msg = err.decode("utf-8", errors="replace").strip()
-        raise RuntimeError(
-            f"git cat-file blob {sha[:SHORT_SHA_LENGTH]} failed: {error_msg}"
-        )
-    if len(data) > max_size:
-        raise RuntimeError(
-            f"blob {sha[:SHORT_SHA_LENGTH]} size ({len(data)} bytes) exceeds "
-            f"limit ({max_size} bytes)"
-        )
-    if expected_size is not None and len(data) != expected_size:
-        raise RuntimeError(
-            f"blob {sha[:SHORT_SHA_LENGTH]} read {len(data)} bytes; "
-            f"expected {expected_size}"
-        )
-    return data
+def _blob_reader(repo_root: str) -> BlobReader:
+    """Return a bounded blob reader for one repository."""
+    return BlobReader(
+        lambda: _object_command(repo_root, "cat-file", "--batch"),
+        repo_root, MAX_FILE_SIZE)
 
 
 def _partition_index_entries(entries: list) -> tuple:
@@ -811,24 +850,13 @@ def _partition_index_entries(entries: list) -> tuple:
     return violations, readable
 
 
-def _check_staged_blob(file_path: str, sha: str, repo_root: str,
+def _check_staged_blob(file_path: str, sha: str, reader: BlobReader,
                        marker_size: int | None) -> list:
     """Check one index blob, returning its violations or a read error."""
     try:
-        blob_size = _get_blob_size(sha, repo_root)
-    except (RuntimeError, ValueError) as err:
-        return [f"error: {_sanitize(file_path)}: {_sanitize(err)}"]
-    if blob_size > MAX_FILE_SIZE:
-        return [
-            f"error: {_sanitize(file_path)}: blob size "
-            f"({blob_size} bytes) exceeds limit "
-            f"({MAX_FILE_SIZE} bytes)"
-        ]
-    try:
-        raw_bytes = _read_blob(
-            sha, repo_root, MAX_FILE_SIZE, expected_size=blob_size)
+        raw_bytes = reader.read(sha)
     except RuntimeError as err:
-        return [f"error: {_sanitize(err)}"]
+        return [f"error: {_sanitize(file_path)}: {_sanitize(err)}"]
 
     # Index blobs are stored canonically, so working-tree-encoding does
     # not apply when decoding them.
@@ -856,15 +884,16 @@ def _check_staged(repo_root: str) -> list[str]:
     except RuntimeError as err:
         return [f"error: {_sanitize(err)}"]
 
-    for file_path, sha in readable:
-        if len(violations) >= MAX_VIOLATIONS:
-            violations.append(
-                f"reached violation limit ({MAX_VIOLATIONS}), stopping")
-            break
-        marker_size = _parse_marker_size(
-            attributes.get(file_path, {}).get("conflict-marker-size"))
-        violations.extend(
-            _check_staged_blob(file_path, sha, repo_root, marker_size))
+    with _blob_reader(repo_root) as reader:
+        for file_path, sha in readable:
+            if len(violations) >= MAX_VIOLATIONS:
+                violations.append(
+                    f"reached violation limit ({MAX_VIOLATIONS}), stopping")
+                break
+            marker_size = _parse_marker_size(
+                attributes.get(file_path, {}).get("conflict-marker-size"))
+            violations.extend(
+                _check_staged_blob(file_path, sha, reader, marker_size))
 
     return violations
 
@@ -875,29 +904,32 @@ def _check_all(repo_root: str) -> list[str]:
         _get_index_entries(repo_root))
     skipped = _skip_worktree_paths(repo_root)
     present, absent_skipped = _split_by_presence(readable, skipped, repo_root)
-    worktree_attributes = get_git_attributes(
-        list(present), repo_root=repo_root)
-    cached_attributes = get_git_attributes(
-        list(absent_skipped), repo_root=repo_root, cached=True)
+    # The two path sets never share a path, so one mapping holds both.
+    attributes = get_git_attributes(list(present), repo_root=repo_root)
+    attributes.update(get_git_attributes(
+        list(absent_skipped), repo_root=repo_root, cached=True))
 
-    for file_path, sha in readable:
-        if len(violations) >= MAX_VIOLATIONS:
-            violations.append(
-                f"reached violation limit ({MAX_VIOLATIONS}), stopping")
-            break
-        if file_path in absent_skipped:
-            attrs = cached_attributes.get(file_path, {})
-            violations.extend(_check_staged_blob(
-                file_path, sha, repo_root,
-                _parse_marker_size(attrs.get("conflict-marker-size"))))
-        elif file_path in present:
-            attrs = worktree_attributes.get(file_path, {})
-            violations.extend(check_file(
-                file_path,
-                _parse_marker_size(attrs.get("conflict-marker-size")),
-                attrs.get("working-tree-encoding"),
-            ))
+    with _blob_reader(repo_root) as reader:
+        for file_path, sha in readable:
+            if len(violations) >= MAX_VIOLATIONS:
+                violations.append(
+                    f"reached violation limit ({MAX_VIOLATIONS}), stopping")
+                break
+            if file_path in present or file_path in absent_skipped:
+                violations.extend(_check_tracked_path(
+                    file_path, sha if file_path in absent_skipped else None,
+                    reader, attributes.get(file_path, {})))
     return violations
+
+
+def _check_tracked_path(file_path: str, sha: str | None, reader: BlobReader,
+                        attributes: dict) -> list:
+    """Check the index blob when `sha` is given, or else the worktree file."""
+    marker_size = _parse_marker_size(attributes.get("conflict-marker-size"))
+    if sha is not None:
+        return _check_staged_blob(file_path, sha, reader, marker_size)
+    return check_file(
+        file_path, marker_size, attributes.get("working-tree-encoding"))
 
 
 def _split_by_presence(readable: list, skipped: set,
@@ -1131,15 +1163,16 @@ def _check_tree(repo_root: str, raw_object_id: str) -> list[str]:
     attributes = _get_tree_attributes(
         [path for path, _ in entries], repo_root, object_id)
     violations: list[str] = []
-    for file_path, blob_id in entries:
-        if len(violations) >= MAX_VIOLATIONS:
-            violations.append(
-                f"reached violation limit ({MAX_VIOLATIONS}), stopping")
-            break
-        marker_size = _parse_marker_size(
-            attributes[file_path].get("conflict-marker-size"))
-        violations.extend(_check_staged_blob(
-            file_path, blob_id, repo_root, marker_size))
+    with _blob_reader(repo_root) as reader:
+        for file_path, blob_id in entries:
+            if len(violations) >= MAX_VIOLATIONS:
+                violations.append(
+                    f"reached violation limit ({MAX_VIOLATIONS}), stopping")
+                break
+            marker_size = _parse_marker_size(
+                attributes[file_path].get("conflict-marker-size"))
+            violations.extend(_check_staged_blob(
+                file_path, blob_id, reader, marker_size))
     return violations
 
 

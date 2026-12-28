@@ -13,6 +13,34 @@ TRAILER_PATTERN = re.compile(
 COAUTHOR_PATTERN = re.compile(r"\A(?P<name>[^<>]+?)\s*(?:<(?P<email>[^<>]+)>)?\Z")
 
 
+def read_commit_fields(run, repository, shas: list[str], placeholders: tuple,
+                       **options) -> list[list[str]]:
+    """Return the `git log` placeholder values of each commit from one Git call.
+
+    `run` is trusted_git.run_git. A NUL ends every field. No commit text can
+    hold a NUL, so a message cannot forge a field or a record. The first
+    value of each record must match the requested object ID.
+    """
+    if not shas:
+        # `git log` without a revision would read HEAD.
+        return []
+    names = ("%H", *placeholders)
+    output = run(
+        repository,
+        ["log", "--no-walk=unsorted", "--no-show-signature", "--no-ext-diff", "--no-patch", "-z",
+         "--format=tformat:" + "%x00".join(names), "--stdin"],
+        input_text="".join(f"{sha}\n" for sha in shas), check=True, **options).stdout
+    values = output.split("\x00")
+    width = len(names)
+    # The NUL after the last record leaves one empty trailing value.
+    if values.pop() or len(values) != width * len(shas):
+        raise ValueError("git returned malformed commit metadata")
+    records = [values[start:start + width] for start in range(0, len(values), width)]
+    if [record[0] for record in records] != [sha.lower() for sha in shas]:
+        raise ValueError("git returned commits out of order")
+    return records
+
+
 def terminal_paragraph(body: str) -> list[str]:
     """Return the lines of the last non-blank paragraph of a message."""
     lines = body.splitlines()

@@ -13,12 +13,14 @@ from pathlib import Path
 
 try:
     from scripts._commit_trailers import (
-        COAUTHOR_PATTERN, TRAILER_PATTERN, terminal_paragraph, terminal_trailers)
+        COAUTHOR_PATTERN, TRAILER_PATTERN, read_commit_fields, terminal_paragraph,
+        terminal_trailers)
     from scripts.trusted_git import run_git
     from scripts.trusted_gh import run_gh
 except ModuleNotFoundError:
     from _commit_trailers import (
-        COAUTHOR_PATTERN, TRAILER_PATTERN, terminal_paragraph, terminal_trailers)
+        COAUTHOR_PATTERN, TRAILER_PATTERN, read_commit_fields, terminal_paragraph,
+        terminal_trailers)
     from trusted_git import run_git
     from trusted_gh import run_gh
 
@@ -104,10 +106,11 @@ FOUR_BYTE_LENGTH_MARKER = 255
 OLD_FORMAT_LENGTH_BYTES = {0: 1, 1: 2, 2: 4}
 HASHED_AREA_OFFSET = 4
 GIT_RANGE_TIMEOUT_SECONDS = 60
-GIT_COMMIT_TIMEOUT_SECONDS = 30
 GITHUB_API_TIMEOUT_SECONDS = 30
-# Object ID, then the message.
-COMMIT_METADATA_FIELD_COUNT = 2
+# GitHub lists at most 100 commits per compare page.
+COMPARE_PAGE_SIZE = 100
+# The filter drops the file patches that the first compare page carries.
+COMPARE_FILTER = "[.commits[] | {sha, commit, author, committer}]"
 
 
 def trailer_violations(commits: list[dict]) -> list[str]:
@@ -167,23 +170,12 @@ def _git_log(repository: str, base: str, head: str) -> list[dict]:
     shas = result.stdout.splitlines()
     if len(shas) > MAX_COMMITS or any(not OBJECT_ID_PATTERN.fullmatch(sha) for sha in shas):
         raise ValueError("commit range exceeds the supported limit")
-    commits = []
-    for sha in shas:
-        metadata = run_git(
-            repository,
-            ["show", "--no-ext-diff", "--no-patch", f"--format=%H%x00%B",
-             "--end-of-options", sha],
-            check=True,
-            runner=subprocess.run,
-            timeout=GIT_COMMIT_TIMEOUT_SECONDS,
-        ).stdout
-        fields = metadata.split("\x00", 1)
-        if len(fields) != COMMIT_METADATA_FIELD_COUNT or fields[0] != sha:
-            raise ValueError("git returned malformed commit metadata")
-        if len(fields[1].encode("utf-8")) > MAX_MESSAGE_BYTES:
-            raise ValueError("commit message exceeds the supported limit")
-        commits.append({"sha": sha, "body": fields[1]})
-    return commits
+    records = read_commit_fields(
+        run_git, repository, shas, ("%B",),
+        runner=subprocess.run, timeout=GIT_RANGE_TIMEOUT_SECONDS)
+    if any(len(body.encode("utf-8")) > MAX_MESSAGE_BYTES for _, body in records):
+        raise ValueError("commit message exceeds the supported limit")
+    return [{"sha": sha, "body": body} for sha, body in records]
 
 
 def _repository_name(explicit: str) -> str:
@@ -204,6 +196,37 @@ def _commit_api(repository: str, sha: str, repo_root: str) -> dict:
     if document.get("sha") != sha:
         raise ValueError("GitHub returned an unexpected commit")
     return document
+
+
+def _compare_page(repository: str, revisions: tuple, page: int, repo_root: str) -> list:
+    """Return one page of commit documents, or an empty list when GitHub fails."""
+    base, head = revisions
+    endpoint = (f"repos/{repository}/compare/{base}...{head}"
+                f"?per_page={COMPARE_PAGE_SIZE}&page={page}")
+    result = run_gh(repo_root, ["api", endpoint, "--jq", COMPARE_FILTER],
+                    timeout=GITHUB_API_TIMEOUT_SECONDS)
+    if result.returncode != 0:
+        return []
+    documents = json.loads(result.stdout)
+    return documents if isinstance(documents, list) else []
+
+
+def _range_documents(repository: str, revisions: tuple, count: int, repo_root: str) -> dict:
+    """Return the commit documents GitHub lists for a range, keyed by object ID.
+
+    The result can miss commits. The caller looks up each missing commit on
+    its own, so a short or failed listing never skips a commit.
+    """
+    if not all(OBJECT_ID_PATTERN.fullmatch(revision) for revision in revisions):
+        return {}
+    found = {}
+    for page in range(1, -(-count // COMPARE_PAGE_SIZE) + 1):
+        documents = _compare_page(repository, revisions, page, repo_root)
+        found.update((item["sha"], item) for item in documents
+                     if isinstance(item, dict) and isinstance(item.get("sha"), str))
+        if len(documents) < COMPARE_PAGE_SIZE:
+            break
+    return found
 
 
 def _dearmor(armored) -> bytes:
@@ -465,11 +488,16 @@ def model_disclosure_violations(commits: list[dict]) -> list[str]:
 
 
 def github_identity_violations(commits: list[dict], repository: str,
-                               repo_root: str) -> list[str]:
-    """Validate each commit author and committer through GitHub metadata."""
+                               repo_root: str, revisions: tuple = ()) -> list[str]:
+    """Validate each commit author and committer through GitHub metadata.
+
+    `revisions` holds the base and head of the range. With it, GitHub lists
+    the commits by page in place of one lookup per commit.
+    """
+    listed = _range_documents(repository, revisions, len(commits), repo_root) if revisions else {}
     violations = []
     for commit in commits:
-        document = _commit_api(repository, commit["sha"], repo_root)
+        document = listed.get(commit["sha"]) or _commit_api(repository, commit["sha"], repo_root)
         require_noreply = has_agent_label(commit.get("body", ""))
         for role in ("author", "committer"):
             violation = _identity_violation(
@@ -508,7 +536,8 @@ def main() -> int:
         if not args.message_file:
             violations.extend(
                 github_identity_violations(
-                    commits, _repository_name(args.repository), args.repo
+                    commits, _repository_name(args.repository), args.repo,
+                    (args.base, args.head),
                 )
             )
     except (OSError, RuntimeError, subprocess.SubprocessError, ValueError,

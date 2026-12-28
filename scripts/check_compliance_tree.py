@@ -647,38 +647,21 @@ def _parse_tree_entries(raw_output: bytes) -> list[tuple[str, str, str]]:
     return entries
 
 
-def _parse_blob_size(raw_size: bytes, path: str) -> int:
-    """Parse and bound one exact cat-file size response."""
-    if not re.fullmatch(rb"(?:0|[1-9][0-9]*)\n", raw_size):
-        raise RuntimeError(f"malformed blob size for {_sanitize(path)}")
-    size = int(raw_size[:-1])
-    if size > MAX_BLOB_SIZE:
-        raise RuntimeError(
-            f"{_sanitize(path)}: blob size ({size} bytes) exceeds "
-            f"limit ({MAX_BLOB_SIZE} bytes)"
-        )
-    return size
+def _blob_reader(
+    checker: ModuleType, prefix: list[str], repo: Path, environment: dict[str, str],
+):
+    """Return the trusted conflict checker's bounded reader over the trusted Git."""
+    return checker.BlobReader(
+        lambda: prefix + ["cat-file", "--batch"],
+        _safe_execution_directory(repo, prefix[0]), MAX_BLOB_SIZE, environment)
 
 
-def _read_blob(
-    prefix: list[str], repo: Path, environment: dict[str, str],
-    path: str, object_id: str,
-) -> bytes:
-    """Read one blob after checking and enforcing its exact size."""
-    raw_size = _run_git(
-        prefix, ["cat-file", "-s", "--", object_id], repo,
-        environment, MAX_GIT_DIAGNOSTIC)
-    size = _parse_blob_size(raw_size, path)
-    return_code, content = _capture_bounded(
-        prefix + ["cat-file", "blob", "--", object_id],
-        repo, environment, size)
-    if return_code != 0:
-        raise RuntimeError(f"git cat-file failed while reading {_sanitize(path)}")
-    if len(content) != size:
-        raise RuntimeError(
-            f"{_sanitize(path)}: blob read {len(content)} bytes; expected {size}"
-        )
-    return content
+def _read_blob(reader, path: str, object_id: str) -> bytes:
+    """Read one bounded blob and name its path in any failure."""
+    try:
+        return reader.read(object_id)
+    except RuntimeError as error:
+        raise RuntimeError(f"{_sanitize(path)}: {error}") from error
 
 
 def _decode_blob(content: bytes) -> str:
@@ -1176,28 +1159,30 @@ def _scan_tree(
     total_bytes = 0
     blobs = {}
     workflow_digests = {}
-    for path, blob_id, mode in entries:
-        content = blobs.get(blob_id)
-        if content is None:
-            content = _read_blob(prefix, repo, environment, path, blob_id)
-            blobs[blob_id] = content
-        if path.startswith(".github/workflows/") and mode != "120000":
-            workflow_digests[path] = hashlib.sha256(content).hexdigest()
-        total_bytes += len(content)
-        if total_bytes > MAX_TOTAL_BLOB_BYTES:
-            raise RuntimeError(
-                f"tree content exceeds limit ({MAX_TOTAL_BLOB_BYTES} bytes)")
-        text = _decode_blob(content)
-        violations.extend(_scan_blob(path, text, mode, checkers, exemptions))
-        if local_scanner is not None:
-            violations.extend(_local_path_violations(
-                local_scanner.scan_text(text, path)
-                + local_scanner.scan_path(path)))
-        if len(violations) >= MAX_VIOLATIONS:
-            violations = violations[:MAX_VIOLATIONS]
-            violations.append(
-                f"reached violation limit ({MAX_VIOLATIONS}), stopping")
-            return violations
+    with _blob_reader(
+            checkers["check_conflict_markers"], prefix, repo, environment) as reader:
+        for path, blob_id, mode in entries:
+            content = blobs.get(blob_id)
+            if content is None:
+                content = _read_blob(reader, path, blob_id)
+                blobs[blob_id] = content
+            if path.startswith(".github/workflows/") and mode != "120000":
+                workflow_digests[path] = hashlib.sha256(content).hexdigest()
+            total_bytes += len(content)
+            if total_bytes > MAX_TOTAL_BLOB_BYTES:
+                raise RuntimeError(
+                    f"tree content exceeds limit ({MAX_TOTAL_BLOB_BYTES} bytes)")
+            text = _decode_blob(content)
+            violations.extend(_scan_blob(path, text, mode, checkers, exemptions))
+            if local_scanner is not None:
+                violations.extend(_local_path_violations(
+                    local_scanner.scan_text(text, path)
+                    + local_scanner.scan_path(path)))
+            if len(violations) >= MAX_VIOLATIONS:
+                violations = violations[:MAX_VIOLATIONS]
+                violations.append(
+                    f"reached violation limit ({MAX_VIOLATIONS}), stopping")
+                return violations
     violations.extend(_pinned_digest_violations(exemptions, workflow_digests))
     violations.extend(_scan_conflicts(
         checkers["check_conflict_markers"], repo, object_id,

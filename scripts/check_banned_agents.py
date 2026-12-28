@@ -19,9 +19,9 @@ import subprocess
 import sys
 
 try:
-    from scripts._commit_trailers import parse_coauthor, terminal_trailers
+    from scripts._commit_trailers import parse_coauthor, read_commit_fields, terminal_trailers
 except ModuleNotFoundError:
-    from _commit_trailers import parse_coauthor, terminal_trailers
+    from _commit_trailers import parse_coauthor, read_commit_fields, terminal_trailers
 
 try:
     from scripts.trusted_git import run_git
@@ -46,10 +46,9 @@ MAX_COMMITS = 200
 MAX_COMMIT_BYTES = 256 * 1024
 MAX_TOTAL_COMMIT_BYTES = 4 * 1024 * 1024
 SHORT_SHA_LENGTH = 12
-GIT_COMMIT_TIMEOUT_SECONDS = 30
 GIT_RANGE_TIMEOUT_SECONDS = 60
-# Object ID, author name and email, committer name and email, then the message.
-COMMIT_FIELD_COUNT = 6
+COMMIT_FIELDS = (
+    "sha", "author_name", "author_email", "committer_name", "committer_email", "body")
 
 
 def _compile_wildcard(pattern: str) -> re.Pattern[str]:
@@ -248,36 +247,22 @@ def find_violations(
     return violations
 
 
-def _commit_size(repository, sha: str) -> int:
-    """Return one bounded commit-object size."""
+def _commit_sizes(repository, shas: list[str]) -> list[int]:
+    """Return the bounded commit-object size of each commit from one Git call."""
     result = run_git(
-        repository, ["cat-file", "-s", "--", sha], check=True,
-        runner=subprocess.run, timeout=GIT_COMMIT_TIMEOUT_SECONDS)
-    raw_size = result.stdout.strip()
-    if not raw_size.isdigit() or int(raw_size) > MAX_COMMIT_BYTES:
-        raise ValueError(f"commit {sha} exceeds the metadata size limit")
-    return int(raw_size)
-
-
-def _load_commit(repository, sha: str) -> dict:
-    """Load one commit without a message-controlled record delimiter."""
-    fmt = "%H%x00%an%x00%ae%x00%cn%x00%ce%x00%B"
-    result = run_git(
-        repository,
-        ["show", "--no-ext-diff", "--no-patch", f"--format={fmt}", "--end-of-options", sha],
-        check=True,
-        runner=subprocess.run,
-        timeout=GIT_COMMIT_TIMEOUT_SECONDS,
-    )
-    fields = result.stdout.split("\x00", COMMIT_FIELD_COUNT - 1)
-    if len(fields) != COMMIT_FIELD_COUNT or fields[0] != sha:
-        raise ValueError(f"malformed metadata for commit {sha}")
-    return dict(
-        zip(
-            ("sha", "author_name", "author_email", "committer_name", "committer_email", "body"),
-            fields,
-        )
-    )
+        repository, ["cat-file", "--batch-check=%(objecttype) %(objectsize)"], check=True,
+        input_text="".join(f"{sha}\n" for sha in shas),
+        runner=subprocess.run, timeout=GIT_RANGE_TIMEOUT_SECONDS)
+    lines = result.stdout.splitlines()
+    if len(lines) != len(shas):
+        raise ValueError("git returned malformed commit sizes")
+    sizes = []
+    for sha, line in zip(shas, lines):
+        kind, _, raw_size = line.partition(" ")
+        if kind != "commit" or not raw_size.isdigit() or int(raw_size) > MAX_COMMIT_BYTES:
+            raise ValueError(f"commit {sha} exceeds the metadata size limit")
+        sizes.append(int(raw_size))
+    return sizes
 
 
 def load_commits(base: str, head: str, repo=None) -> list[dict]:
@@ -310,10 +295,13 @@ def load_commits(base: str, head: str, repo=None) -> list[dict]:
         raise ValueError("git rev-list returned malformed object IDs")
     if len(shas) != int(raw_count):
         raise ValueError("git rev-list count changed during inspection")
-    total_size = sum(_commit_size(repository, sha) for sha in shas)
-    if total_size > MAX_TOTAL_COMMIT_BYTES:
+    # The size check runs first, so an oversized message never reaches memory.
+    if sum(_commit_sizes(repository, shas)) > MAX_TOTAL_COMMIT_BYTES:
         raise ValueError("commit range exceeds the metadata byte limit")
-    return [_load_commit(repository, sha) for sha in shas]
+    records = read_commit_fields(
+        run_git, repository, shas, ("%an", "%ae", "%cn", "%ce", "%B"),
+        runner=subprocess.run, timeout=GIT_RANGE_TIMEOUT_SECONDS)
+    return [dict(zip(COMMIT_FIELDS, record)) for record in records]
 
 
 def pr_author_from_event() -> str:
