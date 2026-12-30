@@ -417,6 +417,11 @@ def _headers(protocol: str, api_key: str) -> dict[str, str]:
     return headers
 
 
+def is_blank_retry(retry: RetryTurn | None) -> bool:
+    """Return whether the request retries a reply that held no report text."""
+    return retry is not None and not retry.reply.strip()
+
+
 def _conversation(case_text: str, retry: RetryTurn | None) -> list[dict[str, str]]:
     """Return the turns after the system prompt.
 
@@ -427,7 +432,7 @@ def _conversation(case_text: str, retry: RetryTurn | None) -> list[dict[str, str
     report text is blank, and providers reject a blank assistant turn. The
     note then joins the single user turn.
     """
-    if retry is not None and not retry.reply.strip():
+    if retry is not None and is_blank_retry(retry):
         return [{"role": "user", "content": f"{case_text}\n\n{retry.note}{REPORT_REMINDER}"}]
     turns = [{"role": "user", "content": case_text + REPORT_REMINDER}]
     if retry is not None:
@@ -457,7 +462,10 @@ def _build_request(
     note = format_note(profile)
     if note:
         system_prompt = f"{system_prompt}\n{note}"
-    reasoning = reasoning_enabled(profile)
+    # Reasoning tokens and report tokens share max_tokens. A blank rejected
+    # reply spent the whole cap on reasoning. Its retry turns reasoning off
+    # and gives the report the whole cap.
+    reasoning = reasoning_enabled(profile) and not is_blank_retry(retry)
     turns = _conversation(case_text, retry)
     messages = _message_payload(system_prompt, turns)
     if protocol == "ollama":

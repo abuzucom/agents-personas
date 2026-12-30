@@ -14,6 +14,17 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.20.8] (2026-12-29)
+
+### Fixed
+- A retry after a blank model reply turns the reasoning channel off. The
+  `ollama-large` profile shares one 32768 token cap between reasoning and
+  report. On pull requests 84, 85, and 86 reasoning spent the whole cap and
+  left no report text. The retry reasoned again and ended the same way. Each
+  review recorded NEEDS-HUMAN. The retry now leaves the whole cap for the
+  report. A retry after a reply with text keeps the reasoning setting. Add
+  `tests/test_engine_retry_without_reasoning.py`.
+
 ## [1.20.7] (2026-12-28)
 
 ### Added
