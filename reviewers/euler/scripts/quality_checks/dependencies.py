@@ -17,6 +17,7 @@ from .common import (
     Finding,
     is_test_path,
     parse_python,
+    quote_text,
     read_text,
 )
 
@@ -24,7 +25,9 @@ EXACT_SEMVER = re.compile(r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
 # A full commit ID holds 40 hexadecimal characters under SHA-1 and 64 under
 # SHA-256.
 FULL_SHA = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
-USES_LINE = re.compile(r"^\s*-?\s*uses:\s*['\"]?([^'\"\s#]+)")
+# The second space run needs a dash before it. Two adjacent runs would split
+# one run of spaces in every possible way.
+USES_LINE = re.compile(r"^\s*(?:-\s*)?uses:\s*['\"]?([^'\"\s#]+)")
 REQUIREMENT_NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 HASH_OPTION = re.compile(r"\s--hash=\S+")
 EXACT_REQUIREMENT = re.compile(r"^[A-Za-z0-9._-]+(?:\[[^\]]*\])?\s*==\s*[^=*,;\s]+\s*(?:;.*)?$")
@@ -80,7 +83,8 @@ def load_toml(path: Path) -> dict:
     text = read_text(path)
     try:
         return tomllib.loads(text or "")
-    except tomllib.TOMLDecodeError as error:
+    except ValueError as error:
+        # TOMLDecodeError is a ValueError. An oversized integer raises the plain type.
         sys.stderr.write(f"warning: skipped {path}: {error}. Fix the TOML syntax to check it.\n")
     except PARSER_LIMIT_ERRORS as error:
         sys.stderr.write(f"warning: skipped {path}: {type(error).__name__}. Reduce the nesting to check it.\n")
@@ -92,7 +96,8 @@ def load_json(path: Path) -> dict:
     text = read_text(path)
     try:
         data = json.loads(text or "{}")
-    except json.JSONDecodeError as error:
+    except ValueError as error:
+        # JSONDecodeError is a ValueError. An oversized integer raises the plain type.
         sys.stderr.write(f"warning: skipped {path}: {error}. Fix the JSON syntax to check it.\n")
         return {}
     except PARSER_LIMIT_ERRORS as error:
@@ -152,8 +157,14 @@ def unpinned_package_json(relative: str, path: Path) -> list[Finding]:
             pinned_git = "#" in spec and FULL_SHA.match(spec.rsplit("#", 1)[1])
             if EXACT_SEMVER.match(spec) or pinned_git or spec.startswith(LOCAL_SPEC_PREFIXES):
                 continue
-            findings.append(Finding(relative, 1, "D1", f"'{name}' uses unpinned spec '{spec}'", False))
+            findings.append(unpinned_spec(relative, name, spec))
     return findings
+
+
+def unpinned_spec(relative: str, name: str, spec: str) -> Finding:
+    """Return the D1 finding of one manifest entry."""
+    message = f"'{quote_text(name)}' uses unpinned spec '{quote_text(spec)}'"
+    return Finding(relative, 1, "D1", message, False)
 
 
 def join_requirement_lines(text: str) -> list[tuple[int, str]]:
@@ -178,7 +189,7 @@ def unpinned_requirement_lines(relative: str, lines: list[tuple[int, str]]) -> l
             continue
         if EXACT_REQUIREMENT.match(requirement) or ("@" in requirement and "#sha256=" in requirement):
             continue
-        findings.append(Finding(relative, number, "D1", f"unpinned requirement '{requirement}'", False))
+        findings.append(Finding(relative, number, "D1", f"unpinned requirement '{quote_text(requirement)}'", False))
     return findings
 
 
@@ -190,7 +201,7 @@ def unpinned_poetry(relative: str, poetry: dict) -> list[Finding]:
             continue
         version = read_version(spec)
         if not EXACT_SEMVER.match(version.lstrip("=")):
-            findings.append(Finding(relative, 1, "D1", f"'{name}' uses unpinned spec '{version}'", False))
+            findings.append(unpinned_spec(relative, name, version))
     return findings
 
 
@@ -217,7 +228,7 @@ def unpinned_cargo(relative: str, path: Path) -> list[Finding]:
                 continue
             version = read_version(spec)
             if not version.startswith("="):
-                findings.append(Finding(relative, 1, "D1", f"'{name}' uses unpinned spec '{version}'", False))
+                findings.append(unpinned_spec(relative, name, version))
     return findings
 
 
@@ -234,7 +245,8 @@ def unpinned_workflow(relative: str, text: str) -> list[Finding]:
         else:
             pinned = "@" in reference and bool(FULL_SHA.match(reference.rsplit("@", 1)[1]))
         if not pinned:
-            findings.append(Finding(relative, number, "D1", f"'{reference}' is not pinned to a full SHA", False))
+            message = f"'{quote_text(reference)}' is not pinned to a full SHA"
+            findings.append(Finding(relative, number, "D1", message, False))
     return findings
 
 
@@ -348,13 +360,13 @@ def unused_python(root: Path, sources: list[Path]) -> list[Finding]:
     imported = first_import_locations(root, sources)
     ignored = set(sys.stdlib_module_names) | local_modules(root)
     findings = [
-        Finding(manifest, 1, "D5", f"'{name}' is declared but never imported", False)
+        Finding(manifest, 1, "D5", f"'{quote_text(name)}' is declared but never imported", False)
         for name, manifest in sorted(declared.items())
         if name not in imported
     ]
     for name, location in sorted(imported.items()):
         if name not in ignored and name not in declared:
-            findings.append(Finding(location, 1, "D5", f"'{name}' is imported but not declared", False))
+            findings.append(Finding(location, 1, "D5", f"'{quote_text(name)}' is imported but not declared", False))
     return findings
 
 
@@ -387,13 +399,13 @@ def unused_js(root: Path, sources: list[Path]) -> list[Finding]:
     declared = {name for section in PACKAGE_JSON_SECTIONS for name in read_table(data, section)}
     imported = first_js_package_locations(root, sources)
     findings = [
-        Finding("package.json", 1, "D5", f"'{name}' is declared but never imported", False)
+        Finding("package.json", 1, "D5", f"'{quote_text(name)}' is declared but never imported", False)
         for name in sorted(declared - set(imported))
         if not name.startswith("@types/")
     ]
     for name, location in sorted(imported.items()):
         if name not in declared:
-            findings.append(Finding(location, 1, "D5", f"'{name}' is imported but not declared", False))
+            findings.append(Finding(location, 1, "D5", f"'{quote_text(name)}' is imported but not declared", False))
     return findings
 
 

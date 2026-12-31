@@ -8,8 +8,10 @@ its own (maintainer decision: every hit goes to the model).
 from __future__ import annotations
 
 import json
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from . import config_scan, python_ast, text_rules
@@ -82,25 +84,45 @@ def collect_files(paths: list[Path], root: Path) -> list[Path]:
     return files
 
 
+def run_isolated(check: Callable[[], list[Finding]], relative: str, failures: list[str]) -> list[Finding]:
+    """Return the findings of one check, or record the file when its content breaks the check.
+
+    One crafted file must not end the whole prescan. Every other check still
+    reports its findings for the file.
+    """
+    try:
+        return check()
+    except (RecursionError, ValueError) as error:
+        sys.stderr.write(f"warning: a check failed on {relative}: {type(error).__name__}. Review the file by hand.\n")
+        failures.append(relative)
+        return []
+
+
 def run_file_checks(
     checks: list[Check], path: Path, relative: str, parse_failures: list[str] | None = None
 ) -> list[Finding]:
-    """Run the text and syntax-tree checks for one file. Record parser-limit failures."""
+    """Run the text and syntax-tree checks for one file.
+
+    Append the path once to parse_failures on a parser limit or a failed check.
+    """
     text = read_text(path)
     if text is None:
         return []
     findings: list[Finding] = []
+    failures: list[str] = []
     for check in checks:
         for text_check in check.text_checks:
-            findings.extend(text_check(path, relative, text))
+            findings.extend(run_isolated(partial(text_check, path, relative, text), relative, failures))
     ast_checks = [ast_check for check in checks for ast_check in check.ast_checks]
     if ast_checks and path.suffix in PYTHON_SUFFIXES:
         tree, hit_limit = parse_python_status(path, text)
-        if hit_limit and parse_failures is not None:
-            parse_failures.append(relative)
+        if hit_limit:
+            failures.append(relative)
         if tree is not None:
             for ast_check in ast_checks:
-                findings.extend(ast_check(relative, tree))
+                findings.extend(run_isolated(partial(ast_check, relative, tree), relative, failures))
+    if failures and parse_failures is not None:
+        parse_failures.append(relative)
     return findings
 
 

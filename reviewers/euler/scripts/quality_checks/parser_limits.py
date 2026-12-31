@@ -40,6 +40,10 @@ def hits_parser_limit(path: Path) -> bool:
     except (SyntaxError, tomllib.TOMLDecodeError):
         # Syntax errors keep the checkers' warn-and-skip behavior.
         return False
+    except ValueError:
+        # An integer above the digit limit is valid TOML that no parser call
+        # can read. The file goes unreviewed. The other files stay screened.
+        return True
     return False
 
 

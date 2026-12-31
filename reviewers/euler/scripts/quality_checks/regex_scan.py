@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .common import JS_SUFFIXES, PYTHON_SUFFIXES, Finding, LineIndex, parse_python
+from .common import JS_SUFFIXES, PYTHON_SUFFIXES, Finding, LineIndex, parse_python, quote_text
 
 # Each literal start can scan to the line end. The bound keeps many starts on
 # one long line from costing quadratic time. A literal past the bound still
@@ -54,8 +54,9 @@ def parse_repeat(pattern: str, index: int) -> tuple[bool, bool, int]:
     length = len(match.group(0))
     if match.group("comma") and not match.group("high"):
         return True, True, length
-    upper = int(match.group("high") or match.group("low") or "0")
-    return upper > 1, False, length
+    # int() refuses text above 4300 digits. The digits alone answer the question.
+    upper = (match.group("high") or match.group("low")).lstrip("0")
+    return upper not in ("", "1"), False, length
 
 
 def skip_class(pattern: str, index: int) -> int:
@@ -151,6 +152,9 @@ def scan_js_literal(text: str, start: int) -> tuple[str, bool]:
             return "", True
         char = text[position]
         if char == "\\":
+            # A JS regex literal never spans lines, not even after a backslash.
+            if text[position + 1 : position + ESCAPE_LENGTH] == "\n":
+                return "", False
             position += ESCAPE_LENGTH
             continue
         if char == "/" and not in_class:
@@ -163,22 +167,60 @@ def scan_js_literal(text: str, start: int) -> tuple[str, bool]:
     return "", False
 
 
+class LineBudget:
+    """Bound the characters that literal scans read on one line.
+
+    Many starts can read the same text again. Literals that do not overlap
+    never read more than the text before the current start, plus one literal.
+    The budget allows twice that text, so ordinary code never exhausts it.
+    """
+
+    def __init__(self) -> None:
+        self._line = 0
+        self._first = 0
+        self._read = 0
+
+    def allows(self, line: int, start: int) -> bool:
+        """Return whether a scan may begin at start on this line."""
+        if line != self._line:
+            self._line, self._first, self._read = line, start, 0
+        return self._read <= MAX_LITERAL_CHARS + 2 * (start - self._first)
+
+    def charge(self, count: int) -> None:
+        """Record the characters that one scan read."""
+        self._read += count
+
+
+def count_read(text: str, start: int, body: str) -> int:
+    """Return how many characters the scan of one literal read at most."""
+    if body:
+        return len(body)
+    end = text.find("\n", start, start + MAX_LITERAL_CHARS)
+    return min(len(text) if end < 0 else end, start + MAX_LITERAL_CHARS) - start
+
+
 def js_patterns(text: str) -> list[tuple[int, str | None]]:
     """Return (line, pattern) pairs for JS regex literals and RegExp strings.
 
-    A None pattern marks a line that holds a literal past the length bound.
-    Each such line appears once.
+    A None pattern marks a line that holds a literal past the length bound
+    or more overlapping starts than the line budget covers. Each such line
+    appears once.
     """
     index = LineIndex(text)
+    budget = LineBudget()
     patterns: list[tuple[int, str | None]] = []
-    overlong: set[int] = set()
+    unscanned: set[int] = set()
     for match in JS_LITERAL_START.finditer(text):
-        line = index.line_of(match.end())
-        body, is_overlong = scan_js_literal(text, match.end())
+        start = match.end()
+        line = index.line_of(start)
+        body, is_skipped = "", True
+        if budget.allows(line, start):
+            body, is_skipped = scan_js_literal(text, start)
+            budget.charge(count_read(text, start, body))
         if body:
             patterns.append((line, body))
-        elif is_overlong and line not in overlong:
-            overlong.add(line)
+        elif is_skipped and line not in unscanned:
+            unscanned.add(line)
             patterns.append((line, None))
     for match in JS_REGEXP_CALL.finditer(text):
         body = match.group("body").replace("\\\\", "\\")
@@ -203,5 +245,5 @@ def check_regex(path: Path, relative: str, text: str) -> list[Finding]:
             continue
         reason = analyze_pattern(pattern)
         if reason:
-            findings.append(Finding(relative, line, "Q3", f"regex {reason}: {pattern}", False))
+            findings.append(Finding(relative, line, "Q3", f"regex {reason}: {quote_text(pattern)}", False))
     return findings

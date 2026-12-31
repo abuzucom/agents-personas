@@ -30,7 +30,9 @@ JS_NESTED_CALL = rf"\([^()]{{0,{MAX_BINDING_CHARS}}}+\)"
 # first closing parenthesis, which covers an unbalanced one inside a string.
 JS_CATCH_BINDING = rf"\((?:[^()]|{JS_NESTED_CALL}){{0,{MAX_BINDING_CHARS}}}+\)|\([^)]{{0,{MAX_BINDING_CHARS}}}+\)"
 JS_EMPTY_CATCH = re.compile(rf"\bcatch\s*+(?:(?:{JS_CATCH_BINDING})\s*+)?\{{\s*+\}}")
-JS_DEBUGGER = re.compile(r"^\s*debugger\s*;?\s*$")
+# The second space run needs a semicolon before it. Two adjacent runs would
+# split one run of spaces in every possible way.
+JS_DEBUGGER = re.compile(r"^\s*debugger\s*(?:;\s*)?$")
 JS_CONSOLE_LOG = re.compile(r"\bconsole\.log\s*\(")
 URL_PATTERN = re.compile(r"https?://([A-Za-z0-9.-]+)")
 IPV4_PATTERN = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")

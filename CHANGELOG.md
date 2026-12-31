@@ -14,6 +14,25 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.20.9] (2026-12-31)
+
+### Fixed
+- One crafted pull request file no longer ends a review without a verdict.
+  Four line patterns and four loops in the euler, generay, and freeman
+  prescans now take linear time with unchanged matches. Oversized integers
+  and deep expressions no longer raise in the euler prescan.
+- A check that fails on one file now lists that file as unreviewed. Every
+  other check still reports its findings. The parser screen does the same
+  for a TOML integer above the Python digit limit. One such file earlier
+  marked every changed file unreviewed.
+- An euler prescan message quotes at most 200 characters of pull request
+  text. One long literal earlier filled the whole review envelope.
+- The reason of a narration fallback holds fixed text and line numbers only.
+  The mode value of a model reply and the text of a persona rule earlier
+  reached the pull request comment outside a fence.
+- Add `tests/test_prescan_hostile_files.py` and
+  `tests/test_engine_reason_text.py`.
+
 ## [1.20.8] (2026-12-29)
 
 ### Fixed

@@ -866,7 +866,8 @@ def coverage_problem(lines: list[str], expected_mode: str | None = None) -> str:
     if match is None:
         return "the first coverage line must be the mode line with nothing after the mode value"
     if expected_mode is not None and match.group(1) != expected_mode:
-        return f"the first coverage line must name mode {expected_mode}, not {match.group(1)}"
+        # The reason in the comment repeats this text outside a fence, so it holds no model text.
+        return f"the first coverage line must name mode {expected_mode}"
     for index, label in enumerate(COVERAGE_LABELS, start=1):
         line = opening[index] if index < len(opening) else ""
         if not line.startswith(label) or not line[len(label) :].strip():
