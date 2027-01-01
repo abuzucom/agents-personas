@@ -7,7 +7,7 @@ import itertools
 from collections.abc import Iterator
 from typing import TypeGuard
 
-from .common import Finding
+from .common import Finding, quote_text
 
 TERMINAL_STATEMENTS = (ast.Return, ast.Raise, ast.Break, ast.Continue)
 MUTATING_METHODS = frozenset({
@@ -37,6 +37,34 @@ BROAD_EXCEPTIONS = frozenset({"Exception", "BaseException"})
 DEBUGGER_MODULES = frozenset({"pdb", "ipdb", "pudb"})
 ABSTRACT_DECORATORS = frozenset({"abstractmethod", "overload", "abstractproperty"})
 TRIVIAL_NUMBERS = frozenset({0, 1})
+FUNCTION_NODES = (ast.FunctionDef, ast.AsyncFunctionDef)
+# ast.unparse() recurses several frames per level. Real owner expressions
+# nest a few levels.
+MAX_EXPRESSION_DEPTH = 50
+UNREADABLE_EXPRESSION = "<unreadable expression>"
+# repr() refuses an integer above 4300 decimal digits.
+MAX_INTEGER_BITS = 1024
+
+
+def is_deeper_than(node: ast.AST, limit: int) -> bool:
+    """Return True when the node holds more than limit levels of children."""
+    level = [node]
+    for _ in range(limit + 1):
+        level = [child for parent in level for child in ast.iter_child_nodes(parent)]
+        if not level:
+            return False
+    return True
+
+
+def read_expression(node: ast.AST) -> str | None:
+    """Return the source text of an expression, or None when ast.unparse() cannot render it."""
+    if is_deeper_than(node, MAX_EXPRESSION_DEPTH):
+        return None
+    try:
+        return ast.unparse(node)
+    except ValueError:
+        # An integer constant above the digit limit has no decimal text.
+        return None
 
 
 def iter_blocks(tree: ast.AST) -> Iterator[list[ast.stmt]]:
@@ -109,7 +137,7 @@ def check_iteration_mutation(relative: str, tree: ast.Module) -> list[Finding]:
         for statement in loop.body:
             for node in ast.walk(statement):
                 if isinstance(node, (ast.Call, ast.Delete)) and mutates_name(node, name):
-                    message = f"'{name}' mutated while iterating over it"
+                    message = f"'{quote_text(name)}' mutated while iterating over it"
                     findings.append(Finding(relative, node.lineno, "Q8", message, False))
     return findings
 
@@ -157,7 +185,7 @@ def check_recursion(relative: str, tree: ast.Module) -> list[Finding]:
             and calls_itself(node)
             and not has_checked_depth(node)
         ):
-            message = f"'{node.name}' recurses without an enforced depth limit"
+            message = f"'{quote_text(node.name)}' recurses without an enforced depth limit"
             findings.append(Finding(relative, node.lineno, "Q9", message, False))
     return findings
 
@@ -217,6 +245,22 @@ def build_parents(tree: ast.AST) -> dict[ast.AST, ast.AST]:
     return {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
 
 
+def build_owners(tree: ast.AST, kinds: tuple[type[ast.AST], ...]) -> dict[ast.AST, ast.AST]:
+    """Return a map from each node to its nearest ancestor of the given kinds.
+
+    A function that climbs a parent map until it meets one of these kinds
+    accepts this map in its place. It then stops after one step, so a long
+    operator chain costs no climb per node.
+    """
+    owners: dict[ast.AST, ast.AST] = {}
+    # ast.walk() yields a parent before its children.
+    for parent in ast.walk(tree):
+        owner = parent if isinstance(parent, kinds) else owners.get(parent)
+        if owner is not None:
+            owners.update(dict.fromkeys(ast.iter_child_nodes(parent), owner))
+    return owners
+
+
 def is_resource_call(node: ast.Call) -> bool:
     """Return True for calls that acquire a resource needing release."""
     func = node.func
@@ -251,31 +295,50 @@ def inside_with_item(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> bool:
     return False
 
 
-def released_in_finally(scope: ast.AST, resource: str) -> bool:
-    """Return True when a finally block closes or releases the named resource."""
-    for node in ast.walk(scope):
-        if not isinstance(node, ast.Try):
+def released_names(scope: ast.AST) -> set[str]:
+    """Return every expression that a finally block in the scope closes or releases.
+
+    A nested function or lambda is a scope of its own and may never run, so
+    a call in its body releases nothing here.
+    """
+    names = set()
+    pending = [(scope, False)]
+    while pending:
+        node, in_finally = pending.pop()
+        if node is not scope and isinstance(node, (*FUNCTION_NODES, ast.Lambda)):
             continue
-        for statement in node.finalbody:
-            for call in ast.walk(statement):
-                if (
-                    isinstance(call, ast.Call)
-                    and isinstance(call.func, ast.Attribute)
-                    and call.func.attr in RELEASE_METHODS
-                    and ast.unparse(call.func.value) == resource
-                ):
-                    return True
-    return False
+        if (
+            in_finally
+            and isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in RELEASE_METHODS
+        ):
+            names.add(read_expression(node.func.value))
+        finals = set(node.finalbody) if isinstance(node, ast.Try) else set()
+        pending.extend((child, in_finally or child in finals) for child in ast.iter_child_nodes(node))
+    return {name for name in names if name is not None}
+
+
+def released_in_finally(scope: ast.AST, resource: str, known: dict[ast.AST, set[str]] | None = None) -> bool:
+    """Return True when a finally block closes or releases the named resource.
+
+    known keeps the released names of each scope between calls, so one scope
+    gets one walk.
+    """
+    known = {} if known is None else known
+    if scope not in known:
+        known[scope] = released_names(scope)
+    return resource in known[scope]
 
 
 def resource_name(node: ast.Call, parent: ast.AST | None) -> str | None:
     """Return the expression that owns the acquired resource."""
     if isinstance(node.func, ast.Attribute) and node.func.attr == "acquire":
-        return ast.unparse(node.func.value)
+        return read_expression(node.func.value)
     if isinstance(parent, ast.Assign) and len(parent.targets) == 1:
-        return ast.unparse(parent.targets[0])
+        return read_expression(parent.targets[0])
     if isinstance(parent, ast.AnnAssign):
-        return ast.unparse(parent.target)
+        return read_expression(parent.target)
     return None
 
 
@@ -293,17 +356,20 @@ def ownership_moves(parent: ast.AST | None) -> bool:
 def check_resource_leaks(relative: str, tree: ast.Module) -> list[Finding]:
     """Q11: resources acquired without with, finally release, or ownership transfer."""
     parents = build_parents(tree)
+    statements = build_owners(tree, (ast.stmt, ast.withitem))
+    scopes = build_owners(tree, (*FUNCTION_NODES, ast.Module))
+    released: dict[ast.AST, set[str]] = {}
     findings = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call) or not is_resource_call(node):
             continue
         parent = parents.get(node)
-        if inside_with_item(node, parents) or ownership_moves(parent):
+        if inside_with_item(node, statements) or ownership_moves(parent):
             continue
         name = resource_name(node, parent)
-        if name and released_in_finally(enclosing_scope(node, parents), name):
+        if name and released_in_finally(enclosing_scope(node, scopes), name, released):
             continue
-        call_text = ast.unparse(node.func)
+        call_text = quote_text(read_expression(node.func) or UNREADABLE_EXPRESSION)
         message = f"'{call_text}' result has no guaranteed release"
         findings.append(Finding(relative, node.lineno, "Q11", message, True))
     return findings
@@ -323,18 +389,25 @@ def is_constant_assignment(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> bo
     return all(isinstance(target, ast.Name) and target.id.isupper() for target in targets)
 
 
+def format_number(value: float) -> str:
+    """Return a number as text, or its bit length when it has too many digits."""
+    if isinstance(value, int) and value.bit_length() > MAX_INTEGER_BITS:
+        return f"of {value.bit_length()} bits"
+    return quote_text(repr(value))
+
+
 def check_magic_numbers(relative: str, tree: ast.Module) -> list[Finding]:
     """M11: numeric literals outside constant assignments. Candidates only."""
-    parents = build_parents(tree)
+    statements = build_owners(tree, (ast.stmt,))
     findings = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.Constant) or isinstance(node.value, bool):
             continue
         if not isinstance(node.value, (int, float)) or abs(node.value) in TRIVIAL_NUMBERS:
             continue
-        if is_constant_assignment(node, parents):
+        if is_constant_assignment(node, statements):
             continue
-        message = f"unnamed numeric literal {node.value!r}"
+        message = f"unnamed numeric literal {format_number(node.value)}"
         findings.append(Finding(relative, node.lineno, "M11", message, False))
     return findings
 
@@ -356,7 +429,8 @@ def is_protocol_member(function: ast.AST, parents: dict[ast.AST, ast.AST]) -> bo
     owner = parents.get(function)
     if not isinstance(owner, ast.ClassDef):
         return False
-    return any(ast.unparse(base).split(".")[-1].startswith("Protocol") for base in owner.bases)
+    names = [read_expression(base) or "" for base in owner.bases]
+    return any(name.split(".")[-1].startswith("Protocol") for name in names)
 
 
 def is_stub_body(body: list[ast.stmt]) -> bool:
@@ -374,9 +448,9 @@ def is_bare_not_implemented(node: ast.AST) -> TypeGuard[ast.Raise]:
     if not isinstance(node, ast.Raise) or node.exc is None:
         return False
     exc = node.exc
-    if isinstance(exc, ast.Name):
-        return exc.id == "NotImplementedError"
-    return isinstance(exc, ast.Call) and ast.unparse(exc.func) == "NotImplementedError" and not exc.args
+    if isinstance(exc, ast.Call):
+        return isinstance(exc.func, ast.Name) and exc.func.id == "NotImplementedError" and not exc.args
+    return isinstance(exc, ast.Name) and exc.id == "NotImplementedError"
 
 
 def check_stubs(relative: str, tree: ast.Module) -> list[Finding]:
@@ -389,7 +463,8 @@ def check_stubs(relative: str, tree: ast.Module) -> list[Finding]:
         if decorator_names(node) & ABSTRACT_DECORATORS or is_protocol_member(node, parents):
             continue
         if is_stub_body(node.body):
-            findings.append(Finding(relative, node.lineno, "M12", f"'{node.name}' has a stub body", True))
+            message = f"'{quote_text(node.name)}' has a stub body"
+            findings.append(Finding(relative, node.lineno, "M12", message, True))
         for child in ast.walk(node):
             if is_bare_not_implemented(child):
                 findings.append(Finding(relative, child.lineno, "M12", "NotImplementedError without a message", True))

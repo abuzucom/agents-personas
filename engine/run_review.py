@@ -29,6 +29,7 @@ import argparse
 import ctypes
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -124,6 +125,9 @@ VERDICT_RAISE_RESULT_NOTE = (
 INVALID_REPLY_REASON = (
     "invalid response after one retry: the chunk report holds the rejection reason and the rejected reply"
 )
+NARRATION_REASON = "process narration after one retry"
+# The narration problem of check_review_response.py. The line numbers alone reach the reason.
+NARRATION_LINES_PATTERN = re.compile(r"process narration appears on report line\(s\): ([0-9]+(?:, [0-9]+)*)")
 
 
 class ReviewError(RuntimeError):
@@ -689,9 +693,20 @@ def narration_fallback(
         payload["findings"],
         narrated.response,
         read_usage(narrated.usage_path),
-        f"process narration after one retry: {problem}",
+        narration_reason(problem),
         repeats_removed=narrated.repeats_removed,
     )
+
+
+def narration_reason(problem: str) -> str:
+    """Return the chunk reason of a narration fallback, built from fixed text and line numbers.
+
+    problem can quote the reply or a persona hook. The chunk reason reaches
+    the comment outside a fence, so only the report line numbers pass.
+    """
+    match = NARRATION_LINES_PATTERN.match(problem)
+    detail = f"report line(s) {match.group(1)}" if match else "the coverage lines are missing or malformed"
+    return f"{NARRATION_REASON}: {detail}"
 
 
 def _paired_classes(findings: list, canonical: list | None) -> zip:

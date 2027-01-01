@@ -24,7 +24,8 @@ FAST_POLL = re.compile(r"\bminpoll\s+[0-5]\b")
 NTPD_MONITOR = re.compile(r"^\s*enable\s+monitor\b")
 NTPD_RESTRICT_DEFAULT = re.compile(r"^\s*restrict\s+(?:-[46]\s+)?default\b")
 MD5_KEY = re.compile(r"^\s*\d+\s+(?:MD5|M)\s+\S")
-IPV4_ONLY_DAEMON = re.compile(r"\b(?:ntpd|chronyd)\b[^\n]*\s-4\b")
+TIME_DAEMON = re.compile(r"\b(?:ntpd|chronyd)\b")
+IPV4_FLAG = re.compile(r"\s-4\b")
 DHCP_NTP = re.compile(r"(?i)\bntp-servers\b|^\s*UseNTP\s*=\s*(?:yes|true)")
 SYS_TIME_CAPABILITY = re.compile(r"\b(?:CAP_)?SYS_TIME\b")
 PRIVILEGED = re.compile(r"^\s*privileged:\s*true\b|--privileged\b")
@@ -116,6 +117,17 @@ def check_ntp_config(path: Path, relative: str, text: str) -> list[Finding]:
     return source_findings(relative, lines) + chrony_ntpd_findings(path, relative, lines)
 
 
+def forces_ipv4(line: str) -> bool:
+    """Return True when a time daemon on the line gets the -4 flag.
+
+    The first daemon decides, because a flag after a later daemon also
+    follows the first one. One joined pattern would scan the rest of the
+    line again for every daemon name.
+    """
+    daemon = TIME_DAEMON.search(line)
+    return daemon is not None and IPV4_FLAG.search(line, daemon.end()) is not None
+
+
 def check_infrastructure(path: Path, relative: str, text: str) -> list[Finding]:
     """Time checks over keys, systemd, DHCP, containers, Terraform, firewalls, YAML, and SQL."""
     if not is_config(path):
@@ -126,7 +138,7 @@ def check_infrastructure(path: Path, relative: str, text: str) -> list[Finding]:
     for number, line in enumerate(lines, 1):
         if path.name.endswith(".keys") and MD5_KEY.match(line):
             findings.append(Finding(relative, number, "C27.23", "MD5 NTP key", False))
-        if IPV4_ONLY_DAEMON.search(line):
+        if forces_ipv4(line):
             findings.append(Finding(relative, number, "C27.13", "time daemon forced to IPv4", False))
         if DHCP_NTP.search(line):
             findings.append(Finding(relative, number, "C27.10", "network-supplied NTP servers accepted", False))

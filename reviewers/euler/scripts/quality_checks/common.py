@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import bisect
 import json
+import re
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -53,6 +54,11 @@ SKIPPED_DIRECTORIES = frozenset({
     ".mypy_cache",
 })
 TEST_DIRECTORIES = frozenset({"tests", "test", "__tests__", "spec"})
+# A finding message quotes pull request text. The bound keeps one crafted
+# literal from filling the review envelope.
+MAX_QUOTED_CHARS = 200
+QUOTE_CUT_MARKER = " [cut]"
+CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f]")
 
 
 @dataclass(frozen=True)
@@ -64,6 +70,12 @@ class Finding:
     class_id: str
     message: str
     blocking: bool
+
+
+def quote_text(text: str) -> str:
+    """Return pull request text for a message, without control characters and cut to MAX_QUOTED_CHARS."""
+    quoted = CONTROL_CHARACTERS.sub("?", text[:MAX_QUOTED_CHARS])
+    return quoted + QUOTE_CUT_MARKER if len(text) > MAX_QUOTED_CHARS else quoted
 
 
 def is_test_path(relative: str) -> bool:

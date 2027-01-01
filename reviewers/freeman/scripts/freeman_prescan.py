@@ -36,6 +36,7 @@ SOURCE_LAYOUT_ROOT = "src"
 LAYERS = ("unit", "integration", "e2e")
 HUNK_HEADER = re.compile(r"^@@ -\d+(?:,\d+)? \+(?P<start>\d+)(?:,\d+)? @@")
 PATCH_HEADER = "diff --git "
+IDENTIFIER = re.compile(r"\w+")
 TEST_SEGMENTS = frozenset({"tests", "__tests__"})
 JS_SUFFIXES = (".js", ".ts", ".jsx", ".tsx")
 JS_TEST_MARKERS = (".test.", ".spec.")
@@ -476,9 +477,15 @@ def _python_module_names(path: str) -> tuple[str, ...]:
     return (module,)
 
 
-def _names_symbol(text: str, symbol: str) -> bool:
-    """Return True when the text holds the symbol as a whole identifier."""
-    return re.search(rf"(?<![\w]){re.escape(symbol)}(?![\w])", text) is not None
+@functools.lru_cache(maxsize=MAX_INDEXED_TESTS)
+def _named_identifiers(text: str) -> frozenset[str]:
+    """Return every whole identifier in one test file.
+
+    Every changed source reads the same tests, so the cache holds one entry
+    per indexed test. One search per symbol would read each test again for
+    every function of a large source file.
+    """
+    return frozenset(IDENTIFIER.findall(text))
 
 
 def _imports_js_module(text: str, stem: str) -> bool:
@@ -504,16 +511,14 @@ def index_source_file(path: str, text: str, tests: dict[str, str]) -> list[dict]
         for node in ast.parse(text).body
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
     ]
-    importers = {test for test, body in tests.items() if _imports_python_module(body, modules)}
-    return [
-        {
-            "file": path,
-            "symbol": symbol,
-            # A module import alone covers no symbol. The test must also name it.
-            "tests": [test for test, body in tests.items() if test in importers and _names_symbol(body, symbol)],
-        }
-        for symbol in symbols
-    ]
+    named: dict[str, list[str]] = {symbol: [] for symbol in symbols}
+    for test, body in tests.items():
+        if not _imports_python_module(body, modules):
+            continue
+        # A module import alone covers no symbol. The test must also name it.
+        for symbol in named.keys() & _named_identifiers(body):
+            named[symbol].append(test)
+    return [{"file": path, "symbol": symbol, "tests": list(named[symbol])} for symbol in symbols]
 
 
 def _read_tests(head_dir: Path, test_paths: list[str]) -> dict[str, str]:

@@ -60,7 +60,8 @@ RULES: tuple[Rule, ...] = (
     rule("C1.4", r"\b3153(?:6|7)000\b|\b31557600\b|\b365\.25\b|\b8760\b", "fixed year length constant", ALL_CODE),
     rule("C7.1", r"\b604800(?:000)?\b|\b7\s*\*\s*86400\b", "fixed week constant", ALL_CODE),
     rule("C2.1", r"%\s*4\s*==\s*0|&\s*3\s*\)?\s*==\s*0", "divisible-by-four leap test", ALL_CODE, r"%\s*100|%\s*400"),
-    rule("C3.4", r"ceil\w*\(\s*\w*day\w*\s*/\s*7", "week of month as ceil(day / 7)", ALL_CODE),
+    # The lookahead finds "day" once. The possessive runs never retry a shorter name.
+    rule("C3.4", r"ceil\w*+\(\s*+(?=\w*?day)\w*+\s*+/\s*+7", "week of month as ceil(day / 7)", ALL_CODE),
     rule("C3.6", r"23:59:59|\b0\.99999\b", "end of day as 23:59:59", ALL_CODE | SQL),
     rule("C5.1", r"\(\s*month\s*-\s*1\s*\)\s*//?\s*3", "quarter computed from calendar month", ALL_CODE),
     rule(
