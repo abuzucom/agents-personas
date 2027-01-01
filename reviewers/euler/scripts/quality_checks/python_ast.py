@@ -296,11 +296,17 @@ def inside_with_item(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> bool:
 
 
 def released_names(scope: ast.AST) -> set[str]:
-    """Return every expression that a finally block in the scope closes or releases."""
+    """Return every expression that a finally block in the scope closes or releases.
+
+    A nested function or lambda is a scope of its own and may never run, so
+    a call in its body releases nothing here.
+    """
     names = set()
     pending = [(scope, False)]
     while pending:
         node, in_finally = pending.pop()
+        if node is not scope and isinstance(node, (*FUNCTION_NODES, ast.Lambda)):
+            continue
         if (
             in_finally
             and isinstance(node, ast.Call)

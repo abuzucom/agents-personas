@@ -147,6 +147,22 @@ class RepeatedWorkTest(ScanCase):
         found = self.scan(quality, ["resource-leak"], "a.py", source)
         self.assertEqual([item.line for item in found], [8])
 
+    def test_deferred_release_stays_leak(self) -> None:
+        # A finally block that only defines a function or lambda never runs its release call.
+        for deferred in ("def late():\n            a.release()", "late = lambda: a.release()"):
+            with self.subTest(deferred=deferred):
+                source = f"def f():\n    a.acquire()\n    try:\n        run()\n    finally:\n        {deferred}\n"
+                found = self.scan(quality, ["resource-leak"], "a.py", source)
+                self.assertEqual([(item.line, item.class_id) for item in found], [(2, "Q11")])
+
+    def test_nested_function_release_ignored(self) -> None:
+        source = (
+            "def f():\n    a.acquire()\n"
+            "    def g():\n        try:\n            run()\n        finally:\n            a.release()\n"
+        )
+        found = self.scan(quality, ["resource-leak"], "a.py", source)
+        self.assertEqual([(item.line, item.class_id) for item in found], [(2, "Q11")])
+
     def test_literal_reaches_statement_directly(self) -> None:
         source = "x = " + "+".join(["2"] * CALL_COUNT) + "\n"
         module = quality.python_ast
@@ -183,6 +199,7 @@ class CrashInputTest(ScanCase):
         chain = "a" + ".b" * CHAIN_DEPTH
         found = self.scan(quality, ["resource-leak"], "a.py", f"{chain}.acquire()\n")
         self.assertEqual([item.class_id for item in found], ["Q11"])
+        self.assertIn(quality.python_ast.UNREADABLE_EXPRESSION, found[0].message)
         self.assertEqual(self.failures, [])
 
     def test_deep_base_and_raise_scanned(self) -> None:
@@ -227,6 +244,33 @@ class CrashInputTest(ScanCase):
         for checker in (quality, times):
             with self.subTest(checker=checker.__name__):
                 self.assertNotIn(good, checker.find_parser_limit_files([big, good]))
+                self.assertIn(big, checker.find_parser_limit_files([big, good]))
+
+
+class ManifestScreenTest(ScanCase):
+    """A package.json that Python cannot read goes unreviewed, never clean."""
+
+    def prescan(self, text: str) -> tuple[set[str], list[str]]:
+        """Return the finding classes and the unreviewed files of one changed manifest."""
+        (self.root / "package.json").write_text(text, encoding="utf-8")
+        patch = f"@@ -0,0 +1 @@\n+{text}\n"
+        with contextlib.redirect_stderr(io.StringIO()):
+            items, unreviewed = euler.build_prescan(self.root, ["package.json"], {"package.json": patch}, [])
+        return {item["class"] for item in items}, unreviewed
+
+    def test_oversized_manifest_goes_unreviewed(self) -> None:
+        text = '{"dependencies": {"left-pad": "^1.3.0"}, "x": ' + OVERSIZED_DIGITS + "}"
+        self.assertEqual(self.prescan(text)[1], ["package.json"])
+
+    def test_deep_manifest_never_clean(self) -> None:
+        nested = "[" * 100_000 + "]" * 100_000
+        classes, unreviewed = self.prescan('{"dependencies": {"left-pad": "^1.3.0"}, "x": ' + nested + "}")
+        # A parser with enough stack reads the file and reports the unpinned package.
+        self.assertTrue(unreviewed == ["package.json"] or "D1" in classes)
+
+    def test_broken_manifest_keeps_warning(self) -> None:
+        # npm refuses broken JSON too, so the file hides no dependency.
+        self.assertEqual(self.prescan('{"dependencies": ')[1], [])
 
 
 class FileIsolationTest(ScanCase):
@@ -245,6 +289,7 @@ class FileIsolationTest(ScanCase):
                     with mock.patch.dict(checker.CHECKS, {broken: check}):
                         found = self.scan(checker, [broken, working], "a.py", source)
                     self.assertEqual(len(found), 1)
+                    self.assertEqual(found[0].class_id, "Q13" if checker is quality else "C1.2")
                     self.assertEqual(self.failures, ["a.py"])
 
 

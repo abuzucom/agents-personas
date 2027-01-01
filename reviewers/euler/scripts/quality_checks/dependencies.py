@@ -101,8 +101,8 @@ def load_json(path: Path) -> dict:
         sys.stderr.write(f"warning: skipped {path}: {error}. Fix the JSON syntax to check it.\n")
         return {}
     except PARSER_LIMIT_ERRORS as error:
-        # remove_parser_limit_files screens only Python and TOML, so deep JSON
-        # reaches this parser in the checker process.
+        # The PR builder screens each changed package.json in a child process
+        # first. This catch covers an unchanged one and a command line run.
         sys.stderr.write(f"warning: skipped {path}: {type(error).__name__}. Reduce the nesting to check it.\n")
         return {}
     if not isinstance(data, dict):

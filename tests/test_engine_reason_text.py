@@ -49,6 +49,8 @@ class ReasonTextTest(unittest.TestCase):
         self.assertEqual(result["verdict"], "NEEDS-HUMAN")
         self.assertIn("coverage", result["reasons"][0])
         self.assertNotIn("example.com", " ".join(result["reasons"]))
+        # The comment fences the chunk report, so the reply stays readable there.
+        self.assertIn(MODEL_TEXT, result["chunk_results"][0]["report"])
 
     def test_persona_problem_stays_out(self):
         self.persona_file("review_hooks.py").write_text(HOOKS, encoding="utf-8")

@@ -14,6 +14,16 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.20.10] (2027-01-01)
+
+### Fixed
+- The euler leak check no longer counts a cleanup call inside a nested
+  function or lambda. That body may never run. Such a call earlier hid a
+  real leak.
+- A changed `package.json` above the Python integer or nesting limit now goes
+  unreviewed. Such a file earlier counted as empty and hid its unpinned
+  dependencies.
+
 ## [1.20.9] (2026-12-31)
 
 ### Fixed

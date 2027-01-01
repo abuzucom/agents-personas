@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Report Python and TOML files that exhaust parser recursion depth or memory.
+"""Report Python, TOML, and package.json files that exhaust parser recursion depth or memory.
 
 The script reads a JSON list of paths on stdin and writes the JSON list of
 paths that hit a parser limit on stdout. It runs in a short-lived child
@@ -18,12 +18,15 @@ from pathlib import Path
 
 PYTHON_SUFFIX = ".py"
 TOML_SUFFIX = ".toml"
+# npm reads a manifest that exceeds the Python limits. An unscreened one
+# would count as empty and hide its dependencies.
+JSON_MANIFEST = "package.json"
 PARSER_LIMIT_ERRORS = (RecursionError, MemoryError)
 
 
 def hits_parser_limit(path: Path) -> bool:
-    """Return True when parsing the file raises RecursionError or MemoryError."""
-    if path.suffix not in (PYTHON_SUFFIX, TOML_SUFFIX):
+    """Return True when parsing the file raises RecursionError, MemoryError, or an integer limit error."""
+    if path.suffix not in (PYTHON_SUFFIX, TOML_SUFFIX) and path.name != JSON_MANIFEST:
         return False
     try:
         text = path.read_text(encoding="utf-8")
@@ -33,16 +36,19 @@ def hits_parser_limit(path: Path) -> bool:
     try:
         if path.suffix == TOML_SUFFIX:
             tomllib.loads(text)
+        elif path.name == JSON_MANIFEST:
+            json.loads(text)
         else:
             ast.parse(text, filename=str(path))
     except PARSER_LIMIT_ERRORS:
         return True
-    except (SyntaxError, tomllib.TOMLDecodeError):
+    except (SyntaxError, tomllib.TOMLDecodeError, json.JSONDecodeError):
         # Syntax errors keep the checkers' warn-and-skip behavior.
         return False
     except ValueError:
-        # An integer above the digit limit is valid TOML that no parser call
-        # can read. The file goes unreviewed. The other files stay screened.
+        # An integer above the digit limit is valid TOML or JSON that no
+        # parser call can read. The file goes unreviewed. The other files
+        # stay screened.
         return True
     return False
 
