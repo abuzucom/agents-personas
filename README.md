@@ -179,3 +179,8 @@ each pin bump. A change to the pins alone does not satisfy this rule.
 
 `AGENTS.md` governs changes to this repository. `CLAUDE.md`, `GEMINI.md`,
 and the other copies come from it through `scripts/sync.py`.
+
+## Roadmap
+
+The roadmap lives in GitHub issues. The [task index](https://github.com/abuzucom/agents-personas/issues/91) shows
+which tasks can start now.

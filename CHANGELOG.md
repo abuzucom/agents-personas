@@ -14,7 +14,11 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.20.10] (2027-01-01)
+## [1.20.11] (2027-01-01)
+
+### Added
+- Add a Roadmap section to the README. It links the task index in the GitHub
+  issues.
 
 ### Fixed
 - The euler leak check no longer counts a cleanup call inside a nested
