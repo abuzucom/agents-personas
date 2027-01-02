@@ -240,9 +240,9 @@ def _last_verdict(lines: list[str]) -> str:
     return match.group(1)
 
 
-def _nests_too_deeply(value: object) -> bool:
+def _nests_too_deeply(value: Any) -> bool:
     """Return whether a JSON value holds more than MAX_JSON_NESTING levels of lists and objects."""
-    level = [value]
+    level: list[Any] = [value]
     for _ in range(MAX_JSON_NESTING + 1):
         level = [item for item in level if isinstance(item, (dict, list))]
         if not level:

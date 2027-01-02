@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.20.13] (2027-01-02)
+## [1.20.14] (2027-01-02)
 
 ### Fixed
 - A model reply with an oversized integer or deep nesting in `VERDICT_JSON`
