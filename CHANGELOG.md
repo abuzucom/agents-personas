@@ -14,7 +14,7 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.20.12] (2027-01-02)
+## [1.20.13] (2027-01-02)
 
 ### Fixed
 - A model reply with an oversized integer or deep nesting in `VERDICT_JSON`
@@ -31,7 +31,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `validate_registry.py` returns its named status for an unusable schema or
   file. A reply problem quotes at most 80 characters of a reply value in
   generay and freeman.
-- Add `tests/test_review_reply_edge_cases.py` and
+- The engine refuses a `VERDICT_JSON` above 50 nesting levels. Python 3.14
+  reads deeper nesting than it can write again.
+- Add `tests/test_review_reply_edge_cases.py`,
+  `tests/test_engine_reply_nesting.py`, and
   `tests/test_generay_rule_cost.py`.
 
 ## [1.20.10] (2027-01-01)

@@ -30,6 +30,9 @@ RESPONSE_LIMIT = 1_000_000
 # integer above 4300 digits raises the plain type. Deep nesting raises
 # RecursionError.
 UNREADABLE_JSON_ERRORS = (ValueError, RecursionError)
+# A payload of every persona nests about five levels. Python 3.14 reads far
+# deeper nesting than json.dumps() can write, so the reader sets the limit.
+MAX_JSON_NESTING = 50
 # A bare "i" or "we" opener is narration unless a period follows, as in
 # "i.e.". Section labels such as "Trace:" or "Inspect results:" are
 # impersonal. Narration with those verbs starts with "I", "we", or "let me".
@@ -237,6 +240,25 @@ def _last_verdict(lines: list[str]) -> str:
     return match.group(1)
 
 
+def _nests_too_deeply(value: object) -> bool:
+    """Return whether a JSON value holds more than MAX_JSON_NESTING levels of lists and objects."""
+    level = [value]
+    for _ in range(MAX_JSON_NESTING + 1):
+        level = [item for item in level if isinstance(item, (dict, list))]
+        if not level:
+            return False
+        level = [child for item in level for child in (item.values() if isinstance(item, dict) else item)]
+    return True
+
+
+def _read_json_line(line: str) -> Any:
+    """Return the JSON value of a VERDICT_JSON line, or raise one of UNREADABLE_JSON_ERRORS."""
+    payload = json.loads(line[len(VERDICT_JSON_PREFIX) :].lstrip())
+    if _nests_too_deeply(payload):
+        raise ValueError(f"VERDICT_JSON nests more than {MAX_JSON_NESTING} levels")
+    return payload
+
+
 def _parse_json_line(lines: list[str]) -> dict[str, Any]:
     """Return the VERDICT_JSON object and check its position."""
     json_indexes = [index for index, line in enumerate(lines) if line.startswith(VERDICT_JSON_PREFIX)]
@@ -244,7 +266,7 @@ def _parse_json_line(lines: list[str]) -> dict[str, Any]:
         raise ResponseError("no VERDICT_JSON line")
     json_index = json_indexes[-1]
     try:
-        payload = json.loads(lines[json_index][len(VERDICT_JSON_PREFIX) :].lstrip())
+        payload = _read_json_line(lines[json_index])
     except UNREADABLE_JSON_ERRORS as error:
         raise ResponseError("VERDICT_JSON is not valid JSON") from error
     if not isinstance(payload, dict):
@@ -605,7 +627,7 @@ def _unique_json_line(line: str, kept_blocks: int) -> tuple[str, int]:
 def _findings_payload(line: str) -> dict[str, Any] | None:
     """Return the object of a VERDICT_JSON line that holds a findings list, or None."""
     try:
-        payload = json.loads(line[len(VERDICT_JSON_PREFIX) :].lstrip())
+        payload = _read_json_line(line)
     except UNREADABLE_JSON_ERRORS:
         return None
     if not isinstance(payload, dict) or not isinstance(payload.get("findings"), list):
@@ -856,7 +878,7 @@ def verdict_json_findings(lines: list[str]) -> list[Any] | None:
     if not json_lines:
         return None
     try:
-        payload = json.loads(json_lines[-1][len(VERDICT_JSON_PREFIX) :].lstrip())
+        payload = _read_json_line(json_lines[-1])
     except UNREADABLE_JSON_ERRORS:
         return None
     if not isinstance(payload, dict) or not isinstance(payload.get("findings"), list):
