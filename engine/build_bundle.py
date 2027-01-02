@@ -234,11 +234,15 @@ def _check_sources(scope: str, tier: str, sources: object) -> None:
 def _sort_key(path: pathlib.Path) -> tuple:
     """Return a key that orders numeric filename segments numerically."""
     parts = NUMERIC_PATTERN.split(path.name)
-    return tuple(int(part) if part.isdigit() else part for part in parts)
+    # isdigit() also accepts a superscript digit, and int() refuses one.
+    return tuple(int(part) if part.isdecimal() else part for part in parts)
 
 
 def _pattern_matches(root: pathlib.Path, pattern: str) -> list[pathlib.Path]:
     """Return the files one manifest pattern names."""
+    # Path.glob() raises NotImplementedError on a pattern with a root or drive.
+    if pathlib.PurePath(pattern).anchor:
+        raise BundleError(f"{MANIFEST_FILENAME}: source '{pattern}' must be relative. Use a path inside the persona.")
     if "*" in pattern or "?" in pattern:
         matches = sorted(root.glob(pattern), key=_sort_key)
         if not matches:

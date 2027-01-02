@@ -44,8 +44,8 @@ REF_PREFIX = "#/$defs/"
 # The registry nests a few levels. The cap keeps a hostile input below the
 # interpreter recursion limit.
 MAX_NESTING_DEPTH = 64
-# Status 1 reports registry errors. This status reports a schema the
-# validator cannot read.
+# Status 1 reports registry errors. This status reports a schema or a file
+# the validator cannot read.
 EXIT_UNSUPPORTED_SCHEMA = 2
 
 
@@ -54,15 +54,21 @@ def resolve(schema: dict[str, Any], root: dict[str, Any]) -> dict[str, Any]:
     ref = schema.get("$ref")
     if ref is None:
         return schema
-    if not ref.startswith(REF_PREFIX):
+    if not isinstance(ref, str) or not ref.startswith(REF_PREFIX):
         raise ValueError(f"unsupported $ref {ref}; use {REF_PREFIX}<name>")
-    return root["$defs"][ref.removeprefix(REF_PREFIX)]
+    definitions = root.get("$defs", {})
+    name = ref.removeprefix(REF_PREFIX)
+    if name not in definitions:
+        raise ValueError(f"$ref {ref} names no definition")
+    return definitions[name]
 
 
 def check_scalar(value: Any, schema: dict[str, Any], where: str) -> list[str]:
     """Return type, enum, pattern, and length errors for one value."""
     expected = schema.get("type")
     if expected is not None:
+        if not isinstance(expected, str) or expected not in TYPES:
+            raise ValueError(f"unsupported type {expected!r} at {where}; use one of {sorted(TYPES)}")
         is_bool = isinstance(value, bool)
         if not isinstance(value, TYPES[expected]) or (is_bool and expected != "boolean"):
             return [f"{where}: expected {expected}"]
@@ -116,8 +122,12 @@ def main() -> int:
     parser.add_argument("--schema", type=Path, default=DEFAULT_SCHEMA)
     parser.add_argument("--registry", type=Path, default=DEFAULT_REGISTRY)
     args = parser.parse_args()
-    schema = json.loads(args.schema.read_text(encoding="utf-8"))
-    registry = json.loads(args.registry.read_text(encoding="utf-8"))
+    try:
+        schema = json.loads(args.schema.read_text(encoding="utf-8"))
+        registry = json.loads(args.registry.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as failure:
+        print(f"error: cannot read the schema or the registry: {failure}. Correct the file.", file=sys.stderr)
+        return EXIT_UNSUPPORTED_SCHEMA
     try:
         errors = validate(registry, schema, schema)
     except ValueError as failure:

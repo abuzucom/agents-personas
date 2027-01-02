@@ -29,6 +29,18 @@ CLASS_CAPS = {"T7.6": "MEDIUM"}
 CHECK_CAPS = {"T1.1h": "LOW", "T8.3b": "LOW"}
 ADVISORY_CAP = "LOW"
 REVIEW_JSON_MODE = "PR"
+MAX_QUOTED_CHARS = 80
+QUOTE_CUT_MARKER = " [cut]"
+
+
+def quote_value(value: object) -> str:
+    """Return a reply value for a problem text, cut to MAX_QUOTED_CHARS.
+
+    The retry prompt repeats each problem. A long value would crowd out the
+    problems after it.
+    """
+    text = str(value)
+    return text if len(text) <= MAX_QUOTED_CHARS else text[:MAX_QUOTED_CHARS] + QUOTE_CUT_MARKER
 
 
 def class_of(check: str) -> str:
@@ -56,12 +68,13 @@ def finding_problems(index: int, finding: dict, review_mode: bool, advisory_allo
     label = f"finding {index}"
     check = finding.get("check")
     if not isinstance(check, str) or check not in KNOWN_CHECKS:
-        return [f"{label} check '{check}' is not an AUDIT.md check. Use a check ID such as T1.1a."]
+        return [f"{label} check '{quote_value(check)}' is not an AUDIT.md check. Use a check ID such as T1.1a."]
     problems = []
     # The class field holds the check ID or its parent class. Both name the same class.
     finding_class = finding.get("class")
     if finding_class not in (check, class_of(check)):
-        problems.append(f"{label} check {check} belongs to class {class_of(check)}, not {finding_class}.")
+        found = quote_value(finding_class)
+        problems.append(f"{label} check {check} belongs to class {class_of(check)}, not {found}.")
     cap = severity_cap(check)
     severity = finding.get("severity")
     rank = SEVERITY_RANK.get(severity, 0) if isinstance(severity, str) else 0

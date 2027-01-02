@@ -26,6 +26,13 @@ REQUIRED_JSON_KEYS = frozenset({"verdict", "findings"})
 # The justification of a VERDICT line that the engine raised to the persona tier minimum.
 VERDICT_RAISE_JUSTIFICATION = "raised from {previous} by the review engine"
 RESPONSE_LIMIT = 1_000_000
+# json.loads() raises JSONDecodeError, a ValueError, on broken syntax. An
+# integer above 4300 digits raises the plain type. Deep nesting raises
+# RecursionError.
+UNREADABLE_JSON_ERRORS = (ValueError, RecursionError)
+# A payload of every persona nests about five levels. Python 3.14 reads far
+# deeper nesting than json.dumps() can write, so the reader sets the limit.
+MAX_JSON_NESTING = 50
 # A bare "i" or "we" opener is narration unless a period follows, as in
 # "i.e.". Section labels such as "Trace:" or "Inspect results:" are
 # impersonal. Narration with those verbs starts with "I", "we", or "let me".
@@ -106,10 +113,14 @@ SELF_DISMISSAL_PATTERN = re.compile(
     # finding, at the label or after a period or semicolon. A "but" later in
     # that sentence names a harm, so the lookahead keeps such a line.
     r"|(?:\bWhy it matters:|[.;])\s*no\s+(?:security\s+)?(?:defect|vulnerability|violation)\b(?![^.;]*\bbut\b)"
-    rf"|\b(?:this|it|that|which)(?:'s|\s+is|\s+was)\b[^.;]*?\b(?:not|than)\s+an?\s+{_DISMISSED_FINDING}"
     r"|\bno\s+security\s+impact\b",
     re.IGNORECASE,
 )
+# The subject form needs both parts in one sentence, in this order. One
+# joined pattern would read the rest of the sentence again for each subject.
+SENTENCE_BREAK_PATTERN = re.compile(r"[.;]")
+FINDING_SUBJECT_PATTERN = re.compile(r"\b(?:this|it|that|which)(?:'s|\s+is|\s+was)\b", re.IGNORECASE)
+SUBJECT_DISMISSAL_PATTERN = re.compile(rf"\b(?:not|than)\s+an?\s+{_DISMISSED_FINDING}", re.IGNORECASE)
 
 # A persona with tiers writes "Class: M11 (Advisory, dismissed)" under a
 # candidate it checked and cleared. The word marks the block as no finding
@@ -229,6 +240,25 @@ def _last_verdict(lines: list[str]) -> str:
     return match.group(1)
 
 
+def _nests_too_deeply(value: Any) -> bool:
+    """Return whether a JSON value holds more than MAX_JSON_NESTING levels of lists and objects."""
+    level: list[Any] = [value]
+    for _ in range(MAX_JSON_NESTING + 1):
+        level = [item for item in level if isinstance(item, (dict, list))]
+        if not level:
+            return False
+        level = [child for item in level for child in (item.values() if isinstance(item, dict) else item)]
+    return True
+
+
+def _read_json_line(line: str) -> Any:
+    """Return the JSON value of a VERDICT_JSON line, or raise one of UNREADABLE_JSON_ERRORS."""
+    payload = json.loads(line[len(VERDICT_JSON_PREFIX) :].lstrip())
+    if _nests_too_deeply(payload):
+        raise ValueError(f"VERDICT_JSON nests more than {MAX_JSON_NESTING} levels")
+    return payload
+
+
 def _parse_json_line(lines: list[str]) -> dict[str, Any]:
     """Return the VERDICT_JSON object and check its position."""
     json_indexes = [index for index, line in enumerate(lines) if line.startswith(VERDICT_JSON_PREFIX)]
@@ -236,8 +266,8 @@ def _parse_json_line(lines: list[str]) -> dict[str, Any]:
         raise ResponseError("no VERDICT_JSON line")
     json_index = json_indexes[-1]
     try:
-        payload = json.loads(lines[json_index][len(VERDICT_JSON_PREFIX) :].lstrip())
-    except json.JSONDecodeError as error:
+        payload = _read_json_line(lines[json_index])
+    except UNREADABLE_JSON_ERRORS as error:
         raise ResponseError("VERDICT_JSON is not valid JSON") from error
     if not isinstance(payload, dict):
         raise ResponseError("VERDICT_JSON is not an object")
@@ -309,13 +339,26 @@ def no_action_fix_lines(lines: list[str]) -> list[int]:
     return [index + 1 for index, line in enumerate(_report_lines(lines)) if NO_ACTION_FIX_PATTERN.match(line)]
 
 
+def _dismisses_subject(sentence: str) -> bool:
+    """Return whether a sentence calls its subject, such as "this", no defect.
+
+    The first subject decides, because a dismissal after a later subject
+    also follows the first one.
+    """
+    subject = FINDING_SUBJECT_PATTERN.search(sentence)
+    return subject is not None and SUBJECT_DISMISSAL_PATTERN.search(sentence, subject.end()) is not None
+
+
+def _is_self_dismissal(line: str) -> bool:
+    """Return whether an impact line says that its own finding is no defect."""
+    if not IMPACT_LABEL_PATTERN.match(line):
+        return False
+    return bool(SELF_DISMISSAL_PATTERN.search(line)) or any(map(_dismisses_subject, SENTENCE_BREAK_PATTERN.split(line)))
+
+
 def self_dismissal_lines(lines: list[str]) -> list[int]:
     """Return report line numbers with an impact line that says the finding is not a defect."""
-    return [
-        index + 1
-        for index, line in enumerate(_report_lines(lines))
-        if IMPACT_LABEL_PATTERN.match(line) and SELF_DISMISSAL_PATTERN.search(line)
-    ]
+    return [index + 1 for index, line in enumerate(_report_lines(lines)) if _is_self_dismissal(line)]
 
 
 @functools.lru_cache(maxsize=16)
@@ -584,8 +627,8 @@ def _unique_json_line(line: str, kept_blocks: int) -> tuple[str, int]:
 def _findings_payload(line: str) -> dict[str, Any] | None:
     """Return the object of a VERDICT_JSON line that holds a findings list, or None."""
     try:
-        payload = json.loads(line[len(VERDICT_JSON_PREFIX) :].lstrip())
-    except json.JSONDecodeError:
+        payload = _read_json_line(line)
+    except UNREADABLE_JSON_ERRORS:
         return None
     if not isinstance(payload, dict) or not isinstance(payload.get("findings"), list):
         return None
@@ -678,9 +721,7 @@ def _dismissed_block(block: list[str]) -> DismissedBlock:
 
 def _is_note_line(line: str) -> bool:
     """Return whether a line asks for no change or calls its own finding no defect."""
-    if NO_ACTION_FIX_PATTERN.match(line):
-        return True
-    return bool(IMPACT_LABEL_PATTERN.match(line) and SELF_DISMISSAL_PATTERN.search(line))
+    return bool(NO_ACTION_FIX_PATTERN.match(line)) or _is_self_dismissal(line)
 
 
 def _note_length(block: list[str]) -> int:
@@ -837,8 +878,8 @@ def verdict_json_findings(lines: list[str]) -> list[Any] | None:
     if not json_lines:
         return None
     try:
-        payload = json.loads(json_lines[-1][len(VERDICT_JSON_PREFIX) :].lstrip())
-    except json.JSONDecodeError:
+        payload = _read_json_line(json_lines[-1])
+    except UNREADABLE_JSON_ERRORS:
         return None
     if not isinstance(payload, dict) or not isinstance(payload.get("findings"), list):
         return None

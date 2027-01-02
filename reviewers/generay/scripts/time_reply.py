@@ -34,6 +34,8 @@ DEFAULT_POLICIES = (REPO_ROOT / "TIME.md", REPO_ROOT / "SYNC.md")
 SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW")
 BLOCKING_SEVERITIES = frozenset({"CRITICAL", "HIGH"})
 CONFIDENCES = ("certain", "likely")
+MAX_QUOTED_CHARS = 80
+QUOTE_CUT_MARKER = " [cut]"
 PRESCAN_STATUSES = ("confirmed", "dismissed")
 VERDICT_RANK = {"APPROVE": 0, "NEEDS-HUMAN": 1, "BLOCK": 2}
 RISK_TOKENS = frozenset({*SEVERITIES, "NONE-FOUND"})
@@ -70,6 +72,16 @@ def load_checks(policy_paths: tuple[Path, ...] = DEFAULT_POLICIES) -> dict[str, 
     return checks
 
 
+def quote_value(value: object) -> str:
+    """Return a reply value for a problem text, cut to MAX_QUOTED_CHARS.
+
+    The retry prompt repeats each problem. A long value would crowd out the
+    problems after it.
+    """
+    text = str(value)
+    return text if len(text) <= MAX_QUOTED_CHARS else text[:MAX_QUOTED_CHARS] + QUOTE_CUT_MARKER
+
+
 def system_prompt(policy_paths: tuple[Path, ...] = DEFAULT_POLICIES) -> str:
     """Return the policy documents joined into one system prompt."""
     return "\n\n".join(path.read_text(encoding="ascii") for path in policy_paths)
@@ -84,7 +96,7 @@ def finding_problems(item: object, context: ReviewContext, checks: dict) -> list
     # Model output is untrusted JSON. A list or object ID is unhashable.
     check = checks.get(check_id) if isinstance(check_id, str) else None
     if check is None:
-        problems.append(f"unknown check {item.get('check')}")
+        problems.append(f"unknown check {quote_value(check_id)}")
     elif item.get("method") != check.method:
         problems.append(f"finding for {check.check_id} must carry method {check.method}")
     if item.get("severity") not in SEVERITIES:
@@ -104,9 +116,9 @@ def location_problems(file: object, line: object, context: ReviewContext) -> lis
     # A list or object file is unhashable. The string test keeps the set lookup safe.
     in_target = isinstance(file, str) and file in context.changed_files
     if context.mode == "PR" and not in_target:
-        problems.append(f"finding cites {file} outside the changed files")
+        problems.append(f"finding cites {quote_value(file)} outside the changed files")
     elif context.mode != "PR" and not in_target:
-        problems.append(f"finding cites {file!r} outside the review target")
+        problems.append(f"finding cites {quote_value(repr(file))} outside the review target")
     if isinstance(line, bool) or not isinstance(line, int) or line < 1:
         return problems + ["finding line must be a positive integer"]
     ranges = context.line_ranges.get(file) if isinstance(file, str) else None
@@ -209,9 +221,11 @@ def payload_problems(payload: dict, report: review_report.ParsedReport, context:
     if payload.get("schema_version") != SCHEMA_VERSION:
         problems.append(f"VERDICT_JSON schema_version must be '{SCHEMA_VERSION}'")
     if payload.get("mode") != context.mode:
-        problems.append(f"VERDICT_JSON mode '{payload.get('mode')}' differs from envelope mode '{context.mode}'")
+        mode = quote_value(payload.get("mode"))
+        problems.append(f"VERDICT_JSON mode '{mode}' differs from envelope mode '{context.mode}'")
     if payload.get("verdict") != report.token:
-        problems.append(f"VERDICT_JSON verdict '{payload.get('verdict')}' differs from final line '{report.token}'")
+        verdict, token = quote_value(payload.get("verdict")), quote_value(report.token)
+        problems.append(f"VERDICT_JSON verdict '{verdict}' differs from final line '{token}'")
     return problems
 
 

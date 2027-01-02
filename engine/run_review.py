@@ -348,9 +348,21 @@ def call_hook(
     if completed.returncode:
         diagnostics = review_output.clean_text(completed.stderr.strip(), MAX_PROBLEM_CHARS)
         raise ReviewError(f"persona hook {name} failed: {diagnostics}")
-    output = json.loads(completed.stdout)
-    if output.get("absent"):
+    return read_hook_output(name, completed.stdout)
+
+
+def read_hook_output(name: str, text: str) -> tuple[bool, object]:
+    """Return whether the persona defines the hook and its result, from the child's standard output."""
+    try:
+        output = json.loads(text)
+    except (ValueError, RecursionError) as error:
+        raise ReviewError(
+            f"persona hook {name} wrote no readable JSON ({type(error).__name__}). Keep standard output free."
+        ) from error
+    if isinstance(output, dict) and output.get("absent") is True:
         return False, None
+    if not isinstance(output, dict) or "result" not in output:
+        raise ReviewError(f"persona hook {name} wrote JSON without a result. Keep standard output free.")
     return True, output["result"]
 
 

@@ -320,9 +320,11 @@ def main(argv: list[str]) -> int:
         parser.error("a result file and --fail-on-block are required")
     try:
         result = json.loads(options.result.read_text(encoding="utf-8"))
+        if not isinstance(result, dict):
+            raise ValueError("result.json must hold a JSON object")
         rendered = render(result, FLAG_VALUES[options.fail_on_block], options.run_url)
         options.out.write_text(json.dumps(rendered, indent=2) + "\n", encoding="utf-8", newline="\n")
-    except (OSError, ValueError, KeyError) as error:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         print(f"error: cannot render review output ({error}). Rerun the review step.", file=sys.stderr)
         return 1
     return 0
