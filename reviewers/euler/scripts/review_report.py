@@ -65,7 +65,8 @@ def parse_payload(lines: list[str]) -> tuple[dict | None, str | None]:
         return None, "missing VERDICT_JSON line"
     try:
         payload = json.loads(candidates[-1][len(JSON_PREFIX) :].strip())
-    except json.JSONDecodeError as error:
+    except (ValueError, RecursionError) as error:
+        # JSONDecodeError is a ValueError. An oversized integer raises the plain type.
         return None, f"VERDICT_JSON is not valid JSON: {error}"
     if not isinstance(payload, dict):
         return None, "VERDICT_JSON must be a JSON object"
@@ -73,8 +74,12 @@ def parse_payload(lines: list[str]) -> tuple[dict | None, str | None]:
 
 
 def parse_report(text: str) -> ParsedReport:
-    """Return the parsed final line and VERDICT_JSON payload."""
-    lines = [line.strip() for line in text.splitlines()]
+    """Return the parsed final line and VERDICT_JSON payload.
+
+    The engine ends a line at a newline only. splitlines() would also break
+    a JSON string at a Unicode line separator.
+    """
+    lines = [line.strip() for line in text.split("\n")]
     matches = [match for match in (FINAL_LINE.match(line) for line in lines) if match]
     payload, json_error = parse_payload(lines)
     if not matches:

@@ -14,6 +14,26 @@ into the entry. Dates never decrease. Ask the active human when a date is in
 doubt.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.20.11] (2027-01-02)
+
+### Fixed
+- A model reply with an oversized integer or deep nesting in `VERDICT_JSON`
+  now gets the retry. Such a reply earlier ended the run without a verdict.
+  The euler and generay report parsers state the same problem. Both end a
+  line at a newline only, as the engine does.
+- Hook output without a result and a malformed `result.json` now end in a
+  stated error. The bundle builder refuses an absolute source and sorts a
+  file name that holds a superscript digit.
+- The impact line check of the engine and nine generay line rules take linear
+  time with unchanged matches. The freeman test scan walks each file once. A
+  dotfile no longer counts as reached by every relative import.
+- The eval graders fail a malformed reply or case in place of an exception.
+  `validate_registry.py` returns its named status for an unusable schema or
+  file. A reply problem quotes at most 80 characters of a reply value in
+  generay and freeman.
+- Add `tests/test_review_reply_edge_cases.py` and
+  `tests/test_generay_rule_cost.py`.
+
 ## [1.20.10] (2027-01-01)
 
 ### Fixed

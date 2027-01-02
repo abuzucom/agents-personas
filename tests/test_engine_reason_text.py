@@ -61,6 +61,10 @@ class ReasonTextTest(unittest.TestCase):
         self.assertIn("process narration after one retry", result["reasons"][0])
         self.assertNotIn("example.com", " ".join(result["reasons"]))
 
+    def test_line_numbers_reach_reason(self):
+        reason = fixture.run_review.narration_reason("process narration appears on report line(s): 3, 7")
+        self.assertTrue(reason.endswith("report line(s) 3, 7"), reason)
+
     def test_unknown_problem_gets_template(self):
         reason = fixture.run_review.narration_reason(f"process narration appears on {MODEL_TEXT}")
         self.assertNotIn("example.com", reason)

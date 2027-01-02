@@ -48,8 +48,12 @@ def validate_expected(mode: str, expected: dict) -> list[str]:
     if problems:
         return problems
     classes = expected["expected_classes"]
-    if isinstance(classes, list):
-        problems += [f"unknown class '{item}'" for item in classes if item not in KNOWN_CLASSES]
+    if not isinstance(classes, list):
+        problems.append("expected_classes must be a list")
+    else:
+        # A list or object entry is unhashable. The string test keeps the set lookup safe.
+        unknown = [item for item in classes if not isinstance(item, str) or item not in KNOWN_CLASSES]
+        problems += [f"unknown class '{item}'" for item in unknown]
     if not isinstance(expected["expect_json"], bool):
         problems.append("expect_json must be a boolean")
     if not isinstance(expected.get("notes"), str) or not expected["notes"].strip():

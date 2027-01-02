@@ -48,6 +48,17 @@ class Rule:
     unless: re.Pattern[str] | None = None
 
 
+def call_argument(call: str) -> str:
+    """Return a pattern that reads from a call such as "parseInt(" through its argument text.
+
+    The pattern starts at the line start or after a closing parenthesis and
+    keeps the first call it finds there. A search from every repeated call
+    would read the same argument text again each time. The caller appends
+    the text to find before the next closing parenthesis.
+    """
+    return rf"(?:^|\))(?>[^)]*?{call}\()[^)]*"
+
+
 def rule(check_id: str, pattern: str, message: str, suffixes: frozenset[str], unless: str | None = None) -> Rule:
     """Return a compiled rule."""
     return Rule(check_id, re.compile(pattern), message, suffixes, re.compile(unless) if unless else None)
@@ -72,7 +83,7 @@ RULES: tuple[Rule, ...] = (
     ),
     rule(
         "C18.5",
-        r"strftime\([^)]*\)\s*==\s*[\"']\d{2}:\d{2}|\.minute\s*==\s*0\s+and\s+\w+\.second\s*==\s*0",
+        call_argument("strftime") + r"\)\s*==\s*[\"']\d{2}:\d{2}|\.minute\s*==\s*0\s+and\s+\w+\.second\s*==\s*0",
         "equality polling for a target time",
         ALL_CODE,
     ),
@@ -108,17 +119,23 @@ RULES: tuple[Rule, ...] = (
     # Formatting and parsing tokens.
     rule(
         "C24.4",
-        r"[\"'][^\"']*\bYYYY\b[^\"']*[\"']|%Y-W%V|\bgetYear\(\)",
+        # The atomic group keeps the first token, so a later token never rereads the string.
+        r"[\"'](?>[^\"']*?\bYYYY\b)[^\"']*+[\"']|%Y-W%V|\bgetYear\(\)",
         "week-year or legacy year token in output",
         ALL_CODE,
     ),
     rule(
         "C23.4",
-        r"[\"'][^\"']*%y[^\"']*[\"']|ofPattern\(\s*\"[^\"]*(?<!y)yy(?!y)",
+        r"[\"'](?>[^\"']*?%y)[^\"']*+[\"']|ofPattern\(\s*\"[^\"]*(?<!y)yy(?!y)",
         "two-digit year parsed with a library pivot",
         ALL_CODE,
     ),
-    rule("C23.5", r"SimpleDateFormat\([^)]*SSS", "SimpleDateFormat SSS reads microseconds as milliseconds", JVM),
+    rule(
+        "C23.5",
+        call_argument("SimpleDateFormat") + "SSS",
+        "SimpleDateFormat SSS reads microseconds as milliseconds",
+        JVM,
+    ),
     # Sync and GNSS in code.
     rule(
         "C27.8",
@@ -135,20 +152,24 @@ RULES: tuple[Rule, ...] = (
     ),
     rule(
         "C27.7",
-        r"(?i)ntp\w*[\"']?\s*[:=,(]\s*[\"']?\d{1,3}(?:\.\d{1,3}){3}\b",
+        # The match starts at the word start and keeps the first "ntp" of the word.
+        r"(?i)(?<!\w)(?>\w*?ntp)\w*+[\"']?\s*[:=,(]\s*[\"']?\d{1,3}(?:\.\d{1,3}){3}\b",
         "hardcoded NTP server IP",
         CODE_AND_CONFIG,
     ),
     rule("C27.13", r"\bAF_INET\b(?!6)", "IPv4-only socket family in time code", ALL_CODE),
     rule(
         "C27.9",
-        r"\b(?:time[\w-]*\.nist\.gov|t(?:ick|ock)\.usno\.navy\.mil)\b|(?i:\bstratum\s*[01]\b)",
+        r"(?<![\w-])(?>[\w-]*?\btime)[\w-]*+\.nist\.gov\b|\bt(?:ick|ock)\.usno\.navy\.mil\b|(?i:\bstratum\s*[01]\b)",
         "government server or stratum offered as authority",
         CODE_AND_CONFIG,
     ),
     rule("C27.21", r"\$?G[NP]RMC\b|%\s*1024\b", "GNSS time parsing without validity or era checks", ALL_CODE),
     rule(
-        "C27.20", r"Location\w*\.getTime\(\)|location\.time\b", "GNSS fix time compared with the system clock", ALL_CODE
+        "C27.20",
+        r"(?<!\w)(?>\w*?Location)\w*+\.getTime\(\)|location\.time\b",
+        "GNSS fix time compared with the system clock",
+        ALL_CODE,
     ),
     rule("C27.6", r"\b(?:w32tm|ntpdate|sntp\s+-|timedatectl)\b", "platform-specific sync tool", CODE_AND_CONFIG),
     rule("C27.24", r"/dev/rtc|\bhwclock\b", "RTC access: confirm the RTC-only design", CODE_AND_CONFIG),
@@ -164,8 +185,8 @@ RULES: tuple[Rule, ...] = (
     rule("C18.1", r"Date\.now\(\)\s*-\s*\w", "wall-clock duration", JS),
     rule("C12.2", r"getTimezoneOffset\(\)\s*/\s*60", "offset truncated to whole hours", JS),
     rule("C14.2", r"getTimezoneOffset\(\)", "zone inferred from a single offset", JS, r"/\s*60"),
-    rule("C23.1", r"Date\.parse\(|parseInt\([^)]*(?i:date|time)", "unspecified date parsing", JS),
-    rule("C7.2", r"\.setMonth\([^)]*\+", "overflowing month addition", JS),
+    rule("C23.1", r"Date\.parse\(|" + call_argument("parseInt") + r"(?i:date|time)", "unspecified date parsing", JS),
+    rule("C7.2", call_argument(r"\.setMonth") + r"\+", "overflowing month addition", JS),
     # JVM languages.
     rule(
         "C9.1",

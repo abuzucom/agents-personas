@@ -180,6 +180,17 @@ class RepeatedWorkTest(ScanCase):
         self.assertEqual(found, [(1, None)])
         self.assertLess(scan.call_count, MAX_LITERAL_SCANS)
 
+    def test_next_line_gets_budget(self) -> None:
+        text = "=/[" * 20_000 + "\nconst a = /(a+)+/;\n"
+        self.assertEqual(quality.regex_scan.js_patterns(text), [(1, None), (2, "(a+)+")])
+
+    def test_inner_finally_counts(self) -> None:
+        source = (
+            "def f():\n    a.acquire()\n    try:\n        run()\n    finally:\n"
+            "        try:\n            log()\n        finally:\n            a.release()\n"
+        )
+        self.assertEqual(self.scan(quality, ["resource-leak"], "a.py", source), [])
+
     def test_escaped_newline_ends_literal(self) -> None:
         self.assertEqual(quality.regex_scan.js_patterns("x = /[\\\na/;\n"), [])
 

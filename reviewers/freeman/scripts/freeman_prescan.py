@@ -220,18 +220,42 @@ def _call_name(node: ast.Call) -> str:
     return ""
 
 
-def _assertion_strengths(function: ast.AST) -> list[bool]:
-    """Return one strength flag per assertion in a test function. True marks a strong one."""
-    strengths = []
-    for node in ast.walk(function):
-        if isinstance(node, ast.Assert):
-            strengths.append(isinstance(node.test, ast.Compare) and not _is_none_check(node.test))
-        elif isinstance(node, ast.Call):
-            name = _call_name(node)
-            if name.startswith("assert"):
-                strengths.append(name not in WEAK_ASSERT_CALLS)
-            elif name in STRONG_HELPER_CALLS:
-                strengths.append(True)
+def _assertion_strength(node: ast.AST) -> bool | None:
+    """Return whether an assertion is strong, or None when the node is no assertion."""
+    if isinstance(node, ast.Assert):
+        return isinstance(node.test, ast.Compare) and not _is_none_check(node.test)
+    if not isinstance(node, ast.Call):
+        return None
+    name = _call_name(node)
+    if name.startswith("assert"):
+        return name not in WEAK_ASSERT_CALLS
+    return True if name in STRONG_HELPER_CALLS else None
+
+
+def _test_strengths(tree: ast.AST) -> dict[ast.FunctionDef | ast.AsyncFunctionDef, set[bool]]:
+    """Return the assertion strengths inside each test function, nested functions included.
+
+    One walk assigns each node to its innermost test function. Each test
+    then hands its strengths to the test around it. A walk per test would
+    read nested functions again at every level.
+    """
+    strengths: dict[ast.FunctionDef | ast.AsyncFunctionDef, set[bool]] = {}
+    owners: dict[ast.AST, ast.FunctionDef | ast.AsyncFunctionDef] = {}
+    # ast.walk() yields a parent before its children.
+    for node in ast.walk(tree):
+        owner = owners.get(node)
+        strength = _assertion_strength(node)
+        if owner is not None and strength is not None:
+            strengths[owner].add(strength)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test"):
+            strengths[node] = set()
+            owners.update(dict.fromkeys(ast.iter_child_nodes(node), node))
+        elif owner is not None:
+            owners.update(dict.fromkeys(ast.iter_child_nodes(node), owner))
+    for function in reversed(strengths):
+        outer = owners.get(function)
+        if outer is not None:
+            strengths[outer] |= strengths[function]
     return strengths
 
 
@@ -248,12 +272,9 @@ def scan_python_tests(tree: ast.AST, added: set[int]) -> list[tuple[int, str, st
     the function in scope.
     """
     found = []
-    for node in ast.walk(tree):
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or not node.name.startswith("test"):
-            continue
+    for node, strengths in _test_strengths(tree).items():
         if not _touches_added(node, added):
             continue
-        strengths = _assertion_strengths(node)
         if not strengths:
             found.append((node.lineno, "T1.2", f"{node.name} holds no assertion that can fail."))
         elif not any(strengths):
@@ -501,7 +522,8 @@ def index_source_file(path: str, text: str, tests: dict[str, str]) -> list[dict]
     """Return the test_index items of one changed source file."""
     if path.endswith(JS_SUFFIXES):
         stem = PurePosixPath(path).name.split(".", 1)[0]
-        reached = [test for test, body in tests.items() if _imports_js_module(body, stem)]
+        # A dotfile has no stem, and an empty one would match nearly any relative import.
+        reached = [test for test, body in tests.items() if stem and _imports_js_module(body, stem)]
         return [{"file": path, "symbol": None, "tests": reached}]
     if not path.endswith(".py"):
         return []

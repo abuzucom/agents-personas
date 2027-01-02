@@ -121,8 +121,12 @@ def grade_response(case: dict, response: str) -> list[tuple[str, bool, str]]:
     report = time_report.parse_report(response)
     if report.payload is None:
         return []
-    entries = [*report.payload.get("findings", []), *report.payload.get("escalations", [])]
-    reported = {item.get("check") for item in entries if isinstance(item, dict)}
+    groups = [report.payload.get(key, []) for key in ("findings", "escalations")]
+    entries = [item for group in groups if isinstance(group, list) for item in group]
+    checks = [item.get("check") if isinstance(item, dict) else None for item in entries]
+    if not all(isinstance(group, list) for group in groups) or not all(isinstance(item, str) for item in checks):
+        return [("checks", False, "VERDICT_JSON carries an entry without a string check")]
+    reported = set(checks)
     missing = [item for item in case["expected"]["expected_checks"] if item not in reported]
     detail = "missing " + ", ".join(missing) if missing else "expected checks reported"
     return [("checks", not missing, detail)]
