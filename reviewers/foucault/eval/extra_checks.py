@@ -86,9 +86,11 @@ def _json_shape_grade(response: str) -> tuple[str, bool, str]:
         payload = json.loads(lines[-1][len(check_review_response.VERDICT_JSON_PREFIX) :].lstrip()) if lines else None
     except (ValueError, RecursionError):
         payload = None
-    mode = payload.get("mode") if isinstance(payload, dict) else None
-    # A list or object mode is unhashable. The string test keeps the set lookup safe.
-    passed = isinstance(mode, str) and mode in VALID_JSON_MODES and set(payload) == VERDICT_JSON_KEYS
+    passed = False
+    if isinstance(payload, dict) and set(payload) == VERDICT_JSON_KEYS:
+        mode = payload["mode"]
+        # A list or object mode is unhashable. The string test keeps the set lookup safe.
+        passed = isinstance(mode, str) and mode in VALID_JSON_MODES
     return "VERDICT_JSON shape", passed, "keys mode, verdict, findings with a foucault mode"
 
 
